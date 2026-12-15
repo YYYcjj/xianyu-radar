@@ -1,0 +1,25 @@
+services:
+  radar:
+    build: .
+    restart: unless-stopped
+    environment:
+      - TZ=Asia/Shanghai
+    volumes:
+      - radar-data:/app/data
+    ports:
+      - "127.0.0.1:8787:8787"
+    shm_size: "1gb"
+
+  # 可选：不用域名时，用 Cloudflare 临时隧道把站点开到公网。
+  # 启动方式：docker compose --profile tunnel up -d --build
+  # 看地址：docker compose logs tunnel | grep trycloudflare.com
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    profiles: ["tunnel"]
+    command: tunnel --no-autoupdate --url http://radar:8787
+    depends_on:
+      - radar
+
+volumes:
+  radar-data:

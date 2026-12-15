@@ -1,0 +1,105 @@
+{
+  "data": {
+    "resultList": [
+      {
+        "data": {
+          "item": {
+            "main": {
+              "exContent": {
+                "title": "国行 iPhone 14 Pro 256G 全原装 电池 91%",
+                "price": [{"text": "¥"}, {"text": "3999"}],
+                "area": "上海 浦东",
+                "userNickName": "小鱼的数码铺",
+                "picUrl": "https://img.example.com/iphone.jpg",
+                "itemId": "900001",
+                "oriPrice": "¥8999",
+                "fishTags": {
+                  "r1": {
+                    "tagList": [
+                      {"data": {"content": "验货宝"}}
+                    ]
+                  }
+                }
+              },
+              "clickParam": {
+                "args": {
+                  "publishTime": "1797000000000",
+                  "wantNum": 12,
+                  "tag": "freeship"
+                }
+              },
+              "targetUrl": "fleamarket://item?id=900001"
+            }
+          }
+        }
+      },
+      {
+        "data": {
+          "item": {
+            "main": {
+              "exContent": {
+                "title": "iPhone 14 Pro 256G 国行 有拆修 换个屏幕",
+                "price": [{"text": "¥"}, {"text": "2800"}],
+                "area": "深圳",
+                "userNickName": "修机佬",
+                "picUrl": "//img.example.com/broken.jpg",
+                "itemId": "900002"
+              },
+              "clickParam": {
+                "args": {
+                  "publishTime": "1797000000000",
+                  "wantNum": 3
+                }
+              },
+              "targetUrl": "fleamarket://item?id=900002"
+            }
+          }
+        }
+      },
+      {
+        "data": {
+          "item": {
+            "main": {
+              "exContent": {
+                "title": "iPhone 14 Pro 256G 港版 二手",
+                "price": [{"text": "¥"}, {"text": "3600"}],
+                "area": "杭州",
+                "userNickName": "阿明",
+                "picUrl": "https://img.example.com/hk.jpg",
+                "itemId": "900003"
+              },
+              "clickParam": {
+                "args": {
+                  "publishTime": "1797000000000",
+                  "wantNum": 1
+                }
+              },
+              "targetUrl": "fleamarket://item?id=900003"
+            }
+          }
+        }
+      },
+      {
+        "data": {
+          "item": {
+            "main": {
+              "exContent": {
+                "title": "坏掉的 iPhone 14 Pro 配件机 不要拍",
+                "price": [{"text": "¥"}, {"text": "500"}],
+                "area": "上海",
+                "userNickName": "配件王",
+                "picUrl": "",
+                "itemId": "900004"
+              },
+              "clickParam": {"args": {"publishTime": "1797000000000"}},
+              "targetUrl": "fleamarket://item?id=900004"
+            }
+          }
+        }
+      },
+      {
+        "data": {"item": {"main": {"exContent": {}}}}
+      }
+    ]
+  }
+}

@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ffd43b">
+  <meta name="robots" content="noindex,nofollow">
+  <title>登录 · 闲鱼上新雷达</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/login.css">
+</head>
+<body class="login-page">
+  <main class="login-shell">
+    <section class="login-intro">
+      <a class="brand login-brand" href="/login" aria-label="闲鱼上新雷达">
+        <span class="brand-badge"><img src="/static/favicon.svg" alt="" width="46" height="46"></span>
+        <span class="brand-copy">
+          <span class="brand-title">闲鱼上新雷达</span>
+          <span class="brand-tagline">只提醒真正符合你要求的商品</span>
+        </span>
+      </a>
+      <div class="login-eyebrow">小圈子共用 · 公网可用</div>
+      <h1>把想要的，<br>交给雷达盯着。</h1>
+      <p class="login-lead">家人朋友共用同一份监控条件、发现列表和闲鱼登录。只在发现新商品时提醒，不用一直刷新闲鱼。</p>
+      <ul class="login-points">
+        <li><span>01</span> 一句话描述需求，或直接填价格和筛选条件</li>
+        <li><span>02</span> 只提醒新出现、并且全部条件都符合的商品</li>
+        <li><span>03</span> 新发现可推送到 macOS、Bark、飞书或企业微信</li>
+      </ul>
+      <p class="login-footnote">非闲鱼官方工具 · 本地运行 · 请合理设置检查频率</p>
+    </section>
+
+    <section class="login-card" aria-live="polite">
+      <div id="loadingPanel" class="login-loading">正在检查站点状态…</div>
+
+      <div id="loginPanel" class="login-panel hidden">
+        <div class="login-eyebrow">成员登录</div>
+        <h2>欢迎回来</h2>
+        <p class="login-sub">用你的成员账号进入看板。</p>
+        <form id="loginForm" novalidate>
+          <label class="auth-field" for="loginUsername">
+            <span>用户名</span>
+            <input id="loginUsername" name="username" type="text" autocomplete="username" required maxlength="24" placeholder="例如：xiaoyu">
+          </label>
+          <label class="auth-field" for="loginPassword">
+            <span>密码</span>
+            <input id="loginPassword" name="password" type="password" autocomplete="current-password" required maxlength="200" placeholder="至少 8 位">
+          </label>
+          <div id="loginError" class="auth-error hidden" role="alert"></div>
+          <button id="loginSubmit" class="btn btn-accent auth-submit" type="submit">进入看板</button>
+        </form>
+        <div class="auth-alt">
+          <span>有邀请码？</span>
+          <button id="showRegister" class="link-btn" type="button">注册成员账号</button>
+        </div>
+      </div>
+
+      <div id="setupPanel" class="login-panel hidden">
+        <div class="login-eyebrow">第一次使用</div>
+        <h2>创建管理员账号</h2>
+        <p class="login-sub">这是这个小圈子的看板。第一个账号是管理员，可以查看邀请码、邀请家人朋友加入。</p>
+        <form id="setupForm" novalidate>
+          <label class="auth-field" for="setupUsername">
+            <span>管理员用户名</span>
+            <input id="setupUsername" name="username" type="text" autocomplete="username" required maxlength="24" placeholder="2–24 位字母、数字或中文">
+          </label>
+          <label class="auth-field" for="setupPassword">
+            <span>设置密码</span>
+            <input id="setupPassword" name="password" type="password" autocomplete="new-password" required minlength="8" maxlength="200" placeholder="至少 8 位">
+          </label>
+          <label class="auth-field" for="setupPassword2">
+            <span>再输一次密码</span>
+            <input id="setupPassword2" type="password" autocomplete="new-password" required maxlength="200" placeholder="确认密码">
+          </label>
+          <div id="setupError" class="auth-error hidden" role="alert"></div>
+          <button id="setupSubmit" class="btn btn-accent auth-submit" type="submit">创建并进入看板</button>
+        </form>
+      </div>
+
+      <div id="registerPanel" class="login-panel hidden">
+        <div class="login-eyebrow">加入这个小圈子</div>
+        <h2>注册成员账号</h2>
+        <p class="login-sub">向管理员要邀请码。注册后你和管理员共用同一份监控条件和发现。</p>
+        <form id="registerForm" novalidate>
+          <label class="auth-field" for="regUsername">
+            <span>用户名</span>
+            <input id="regUsername" name="username" type="text" autocomplete="username" required maxlength="24" placeholder="2–24 位字母、数字或中文">
+          </label>
+          <label class="auth-field" for="regPassword">
+            <span>设置密码</span>
+            <input id="regPassword" name="password" type="password" autocomplete="new-password" required minlength="8" maxlength="200" placeholder="至少 8 位">
+          </label>
+          <label class="auth-field" for="regInvite">
+            <span>邀请码</span>
+            <input id="regInvite" name="invite_code" type="text" autocomplete="off" required maxlength="32" placeholder="向管理员要 10 位邀请码" class="invite-input">
+          </label>
+          <div id="registerError" class="auth-error hidden" role="alert"></div>
+          <button id="registerSubmit" class="btn btn-accent auth-submit" type="submit">注册并进入</button>
+        </form>
+        <div class="auth-alt">
+          <span>已经有账号？</span>
+          <button id="showLogin" class="link-btn" type="button">返回登录</button>
+        </div>
+      </div>
+
+      <p class="login-tip">所有成员共用同一份看板，也能看到监控设置。请不要把账号或邀请码发给不信任的人。</p>
+    </section>
+  </main>
+  <script src="/static/login.js" defer></script>
+</body>
+</html>

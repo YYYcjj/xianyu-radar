@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ffd43b">
+  <meta name="description" content="闲鱼上新雷达：本地运行的商品监控与提醒工具。">
+  <title>闲鱼上新雷达</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="page-shell">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="闲鱼上新雷达首页">
+        <span class="brand-badge"><img src="/static/favicon.svg" alt="" width="46" height="46"></span>
+        <span class="brand-copy">
+          <span class="brand-title">闲鱼上新雷达</span>
+          <span class="brand-tagline">只提醒真正符合你要求的商品</span>
+        </span>
+      </a>
+      <div class="topbar-actions">
+        <button id="monitorToggle" class="monitor-toggle" type="button" role="switch" aria-checked="false" title="开启或暂停自动检查">
+          <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+          <span class="monitor-label">自动检查</span>
+        </button>
+        <span id="enginePill" class="pill" data-tone="idle">正在连接…</span>
+        <button id="btnSettings" class="btn btn-ghost" type="button">设置</button>
+        <span id="userChip" class="user-chip hidden"></span>
+        <button id="btnLogout" class="btn btn-ghost hidden" type="button">退出</button>
+      </div>
+    </header>
+
+    <section id="loginBanner" class="setup-card hidden" aria-live="polite">
+      <div class="setup-deco" aria-hidden="true"><span></span><span></span><span></span></div>
+      <div class="setup-copy">
+        <div class="eyebrow" id="loginEyebrow">开始前只有一步</div>
+        <h2 id="loginTitle">先把闲鱼登录起来</h2>
+        <p id="loginIntro">点右边按钮会弹出一个 Edge 浏览器窗口，用闲鱼 App 扫码登录。监控期间这个窗口可以最小化，但请不要关闭。</p>
+        <ol class="setup-steps" id="loginSteps">
+          <li><b>1</b> 打开登录窗口</li>
+          <li><b>2</b> 在浏览器里扫码</li>
+          <li><b>3</b> 回来点验证</li>
+        </ol>
+      </div>
+      <div class="setup-actions">
+        <button id="btnOpenLogin" class="btn btn-ink" type="button">打开闲鱼登录窗口</button>
+        <button id="btnVerifyLogin" class="btn btn-outline" type="button">我已登录，验证一下</button>
+        <div id="loginHint" class="login-hint">登录状态只保存在这台电脑上。</div>
+      </div>
+      <div id="loginQrBox" class="login-qr-box hidden">
+        <div class="login-qr-copy">
+          <strong>看不到电脑上的 Edge 窗口？</strong>
+          <span>这是当前的闲鱼登录画面，用手机闲鱼扫一下里面的二维码。扫完回来点「我已登录，验证一下」。</span>
+          <a class="login-qr-link" href="/api/login/screen" target="_blank" rel="noopener">在新标签页打开大图 ↗</a>
+        </div>
+        <a class="login-qr-img-link" href="/api/login/screen" target="_blank" rel="noopener" title="点开查看大图">
+          <img id="loginQrImg" alt="闲鱼登录二维码画面">
+        </a>
+      </div>
+    </section>
+
+    <section id="sessionBar" class="session-bar hidden">
+      <span class="session-dot" aria-hidden="true"></span>
+      <strong id="sessionState">已登录</strong>
+      <span class="session-sep">·</span>
+      <span id="lastCheckInline">还没有检查</span>
+      <span class="session-sep">·</span>
+      <span id="engineMessageInline" class="session-message"></span>
+      <span class="session-spacer"></span>
+      <button id="btnCheckAll" class="link-btn" type="button">全部立即检查</button>
+    </section>
+
+    <section class="stats-grid" aria-label="概览">
+      <article class="stat-card stat-card-new">
+        <div class="stat-label">新提醒</div>
+        <div class="stat-value" id="statNew">0</div>
+        <div class="stat-hint">还没看过的新发现</div>
+      </article>
+      <article class="stat-card">
+        <div class="stat-label">监控条件</div>
+        <div class="stat-value"><span id="statTasksActive">0</span><span class="stat-of">/ <span id="statTasksTotal">0</span> 启用</span></div>
+        <div class="stat-hint">关键词 + 价格 + 你的要求</div>
+      </article>
+      <article class="stat-card">
+        <div class="stat-label">今日新增</div>
+        <div class="stat-value" id="statToday">0</div>
+        <div class="stat-hint">今天发现的新品</div>
+      </article>
+      <article class="stat-card">
+        <div class="stat-label">上次检查</div>
+        <div class="stat-value stat-value-time" id="statLastChecked">—</div>
+        <div class="stat-hint" id="statLastHint">等待第一轮检查</div>
+      </article>
+    </section>
+
+    <main class="layout">
+      <section class="panel feed-panel">
+        <div class="panel-head">
+          <div>
+            <h2>发现</h2>
+            <p class="panel-sub" id="feedSub">还没有符合条件的商品</p>
+          </div>
+          <div class="feed-tools">
+            <input id="feedSearch" class="feed-search" type="search" maxlength="80" autocomplete="off" placeholder="搜发现：标题 / 地区 / 卖家" aria-label="搜索已发现的商品">
+            <div class="seg" id="feedTabs" role="tablist" aria-label="发现筛选">
+              <button type="button" data-feed="all" class="active" role="tab" aria-selected="true">全部 <span id="tabAllCount">0</span></button>
+              <button type="button" data-feed="new" role="tab" aria-selected="false">新提醒 <span id="tabNewCount">0</span></button>
+              <button type="button" data-feed="starred" role="tab" aria-selected="false">收藏 <span id="tabStarCount">0</span></button>
+            </div>
+            <button id="btnReadAll" class="btn btn-sm btn-ghost" type="button">全部已读</button>
+            <a class="btn btn-sm btn-ghost" href="/api/export.csv">导出 CSV</a>
+          </div>
+        </div>
+        <div id="hitList" class="hit-list"></div>
+      </section>
+
+      <aside class="panel side-panel">
+        <div class="panel-head">
+          <div>
+            <h2>监控条件</h2>
+            <p class="panel-sub" id="taskSub">还没有监控条件</p>
+          </div>
+          <button id="btnAddTask" class="btn btn-accent" type="button">＋ 新建监控</button>
+        </div>
+        <div id="taskList" class="task-list"></div>
+        <div class="activity-block">
+          <div class="activity-title">最近动态</div>
+          <ul id="activityList" class="activity-list"></ul>
+        </div>
+      </aside>
+    </main>
+
+    <footer class="footer">
+      <p><strong>本地小工具，不是闲鱼官方产品。</strong>它只用你登录的浏览器查看搜索结果；请保持合理频率并遵守闲鱼规则。</p>
+      <p>所有数据和登录状态都只保存在本机 <code>data/</code> 文件夹里。</p>
+    </footer>
+  </div>
+
+  <!-- 新建 / 编辑监控 -->
+  <div id="taskModal" class="modal-layer hidden" aria-hidden="true">
+    <div class="modal-scrim" data-close="taskModal"></div>
+    <div class="modal-card task-modal-card" role="dialog" aria-modal="true" aria-labelledby="taskModalTitle">
+      <button class="modal-x" type="button" data-close="taskModal" aria-label="关闭">×</button>
+      <div class="modal-head">
+        <div class="eyebrow">监控条件</div>
+        <h2 id="taskModalTitle">新建监控</h2>
+      </div>
+      <form id="taskForm" novalidate>
+        <div class="natural-box">
+          <div class="field-head">
+            <label for="fDescription">用一句话描述你想收什么</label>
+            <span class="soft-tag">可选 · 本地识别</span>
+          </div>
+          <textarea id="fDescription" rows="3" maxlength="2000" placeholder="例：想收一台 iPhone 14 Pro 256G 国行，预算 4000 以内，不要拆修、配件机，最好包邮"></textarea>
+          <div class="natural-actions">
+            <button type="button" id="btnParse" class="btn btn-sm btn-outline">识别并填表</button>
+            <span class="hint">只识别价格、排除词和常见条件，不会联网；填入后请检查，可继续修改。</span>
+          </div>
+          <div id="parseNotes" class="parse-notes hidden"></div>
+        </div>
+
+        <div class="or-divider"><span>或者直接填写条件</span></div>
+
+        <label class="field" for="fKeyword">
+          <span class="field-label">搜索关键词 <em>必填</em></span>
+          <input id="fKeyword" name="keyword" type="text" maxlength="120" autocomplete="off" placeholder="例：iPhone 14 Pro 256G">
+          <span class="hint">闲鱼按这个词搜索。词越短抓到的结果越多，硬性要求放到下面。</span>
+        </label>
+
+        <div class="field-row">
+          <label class="field" for="fMin">
+            <span class="field-label">最低价</span>
+            <span class="price-input"><span>¥</span><input id="fMin" name="min_price" type="number" min="0" step="1" inputmode="decimal" placeholder="不限"></span>
+          </label>
+          <label class="field" for="fMax">
+            <span class="field-label">最高价</span>
+            <span class="price-input"><span>¥</span><input id="fMax" name="max_price" type="number" min="0" step="1" inputmode="decimal" placeholder="不限"></span>
+          </label>
+        </div>
+
+        <div class="field-row">
+          <label class="field" for="fInclude">
+            <span class="field-label">必须包含 <span class="label-note">全部出现才算</span></span>
+            <input id="fInclude" name="include_terms" type="text" maxlength="500" autocomplete="off" placeholder="例：国行、256G">
+          </label>
+          <label class="field" for="fExclude">
+            <span class="field-label">排除词 <span class="label-note">命中任一就跳过</span></span>
+            <input id="fExclude" name="exclude_terms" type="text" maxlength="500" autocomplete="off" placeholder="例：拆修、配件机">
+          </label>
+        </div>
+        <p class="hint field-hint">多个词用逗号或顿号隔开；包含词和排除词都只检查标题与标签。</p>
+
+        <label class="field" for="fArea">
+          <span class="field-label">发货地区包含 <span class="label-note">可选，逗号分隔</span></span>
+          <input id="fArea" name="area_terms" type="text" maxlength="300" autocomplete="off" placeholder="例：上海、苏州">
+        </label>
+
+        <div class="check-line">
+          <label class="check"><input id="fFreeShipping" type="checkbox"><span>只看包邮</span></label>
+          <label class="check"><input id="fEnabled" type="checkbox" checked><span>保存后启用监控</span></label>
+        </div>
+
+        <label class="field" for="fName">
+          <span class="field-label">任务名称 <span class="label-note">可选</span></span>
+          <input id="fName" type="text" maxlength="80" autocomplete="off" placeholder="留给自己的备注，例如：手机主力机">
+        </label>
+
+        <div id="taskFormError" class="form-error hidden" role="alert"></div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" data-close="taskModal">取消</button>
+          <button type="submit" class="btn btn-accent" id="btnSaveTask">保存并开始监控</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 设置 -->
+  <div id="settingsModal" class="modal-layer hidden" aria-hidden="true">
+    <div class="modal-scrim" data-close="settingsModal"></div>
+    <div class="modal-card settings-card" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <button class="modal-x" type="button" data-close="settingsModal" aria-label="关闭">×</button>
+      <div class="modal-head">
+        <div class="eyebrow">设置</div>
+        <h2 id="settingsTitle">检查节奏与提醒</h2>
+      </div>
+      <form id="settingsForm" novalidate>
+        <h3 class="settings-section-title">检查节奏</h3>
+        <div class="field-row settings-top-row">
+          <label class="field" for="sInterval">
+            <span class="field-label">检查间隔</span>
+            <select id="sInterval" name="poll_interval">
+              <option value="60">每 60 秒（快，但更容易遇到验证）</option>
+              <option value="90">每 90 秒（推荐）</option>
+              <option value="120">每 2 分钟</option>
+              <option value="300">每 5 分钟</option>
+              <option value="600">每 10 分钟</option>
+            </select>
+          </label>
+          <label class="check settings-monitor-check"><input id="sMonitor" type="checkbox"><span>启用自动检查</span></label>
+        </div>
+        <p class="hint">所有启用的条件会轮流查。间隔太短会增加被闲鱼要求验证的风险，建议至少 90 秒。</p>
+
+        <h3 class="settings-section-title">提醒方式</h3>
+        <div class="settings-notify-grid">
+          <label class="check"><input id="sMac" type="checkbox"><span>macOS 系统通知</span></label>
+          <div class="browser-notify-row">
+            <span>浏览器弹窗通知：<strong id="browserNotifyState">未开启</strong></span>
+            <button type="button" id="btnEnableBrowserNotify" class="btn btn-sm btn-outline">开启</button>
+          </div>
+        </div>
+
+        <label class="field" for="sBark">
+          <span class="field-label">Bark 推送地址 <span class="label-note">iPhone 可用</span></span>
+          <input id="sBark" type="url" autocomplete="off" placeholder="https://api.day.app/你的key">
+          <span class="hint">在 Bark App 里复制推送地址；不填就不发送。</span>
+        </label>
+        <label class="field" for="sFeishu">
+          <span class="field-label">飞书机器人 Webhook <span class="label-note">可选</span></span>
+          <input id="sFeishu" type="url" autocomplete="off" placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/...">
+          <span class="hint">如果机器人开了关键词安全设置，请把「闲鱼」加为关键词。</span>
+        </label>
+        <label class="field" for="sWecom">
+          <span class="field-label">企业微信机器人 Webhook <span class="label-note">可选</span></span>
+          <input id="sWecom" type="url" autocomplete="off" placeholder="https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=...">
+        </label>
+
+        <div class="settings-note">这些地址只保存在这台电脑的本地数据库里；不要分享你的 <code>data/</code> 文件夹。</div>
+        <div class="account-block">
+          <h3 class="settings-section-title">账号与成员</h3>
+          <div id="membersArea" class="members-area"></div>
+          <details class="account-fold">
+            <summary>修改我的密码</summary>
+            <div class="field-row">
+              <label class="field" for="pwOld">
+                <span class="field-label">当前密码</span>
+                <input id="pwOld" type="password" autocomplete="current-password">
+              </label>
+              <label class="field" for="pwNew">
+                <span class="field-label">新密码</span>
+                <input id="pwNew" type="password" autocomplete="new-password" placeholder="至少 8 位">
+              </label>
+            </div>
+            <button type="button" id="btnChangePassword" class="btn btn-sm btn-outline">更新密码</button>
+          </details>
+        </div>
+        <div id="settingsError" class="form-error hidden" role="alert"></div>
+        <div id="testResults" class="test-results hidden"></div>
+        <div class="modal-actions">
+          <button type="button" id="btnTestNotify" class="btn btn-outline">发一条测试通知</button>
+          <span class="spacer"></span>
+          <button type="button" class="btn btn-ghost" data-close="settingsModal">取消</button>
+          <button type="submit" class="btn btn-accent">保存设置</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toastRoot" class="toast-root" aria-live="polite"></div>
+
+  <noscript>
+    <div class="noscript">这个工具需要启用 JavaScript 才能运行。</div>
+  </noscript>
+
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>

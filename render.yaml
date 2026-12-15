@@ -1,0 +1,31 @@
+# Render Blueprint：https://render.com/docs/blueprint-spec
+# 用法：Render 控制台 → New → Blueprint → 选 YYYcjj/xianyu-radar。
+# 也可以直接打开：https://render.com/deploy?repo=https://github.com/YYYcjj/xianyu-radar
+services:
+  - type: web
+    name: xianyu-radar
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: main
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: TZ
+        value: Asia/Shanghai
+      - key: PORT
+        value: "10000"
+      # 低内存 Linux 容器里 Chromium 的额外参数（由 radar/engine.py 读取）
+      - key: XIANYU_BROWSER_ARGS
+        value: --no-sandbox --disable-gpu
+      # 免费 Render 实例没有持久盘：把数据快照存到一个私有 GitHub 仓库。
+      # 填入 YYYcjj/xianyu-radar-data 和一个有 repo 权限的 GitHub token。
+      - key: XR_BACKUP_REPO
+        sync: false
+      - key: XR_BACKUP_TOKEN
+        sync: false
+      - key: XR_BACKUP_BRANCH
+        value: main
+      - key: XR_BACKUP_INTERVAL
+        value: "300"
