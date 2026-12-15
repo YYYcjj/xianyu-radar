@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
 
 from radar.db import Database
-from radar.matching import match_item, parse_search_payload
+from radar.matching import estimate_spread, match_item, parse_search_payload
 from radar.nlp import parse_requirement
 
 
@@ -53,6 +54,21 @@ class ParsingTests(unittest.TestCase):
         task_area = dict(task, area_terms=["上海"])
         self.assertTrue(match_item(task_area, self.by_id["900001"]))
         self.assertFalse(match_item(dict(task, area_terms=["北京"]), self.by_id["900001"]))
+
+    def test_spread_filter(self) -> None:
+        item = self.by_id["900001"]
+        base = {
+            "include_terms": ["国行"],
+            "exclude_terms": ["拆修", "配件机"],
+            "require_free_shipping": False,
+            "area_terms": [],
+        }
+        self.assertEqual(estimate_spread({"resale_price": 4500, "extra_cost": 300}, 3999), 201)
+        task = dict(base, resale_price=4500, extra_cost=300, min_spread=200)
+        self.assertTrue(match_item(task, item))
+        self.assertFalse(match_item(dict(task, min_spread=202), item))
+        self.assertFalse(match_item(dict(base, min_spread=200), item))
+        self.assertIsNone(estimate_spread(base, 3999))
 
     def test_malformed_payload_is_safe(self) -> None:
         self.assertEqual(parse_search_payload({}), [])
@@ -181,6 +197,54 @@ class DatabaseTests(unittest.TestCase):
         by_id = {hit["id"]: hit for hit in self.db.list_hits()}
         self.assertEqual(by_id[hit_id]["status"], "seen")
         self.assertEqual(by_id[hit_id2]["status"], "starred")  # 已收藏的不动
+
+    def test_spread_fields_saved_and_hits_join(self) -> None:
+        updated = self.db.update_task(
+            self.task["id"], {"resale_price": 2200, "extra_cost": 50, "min_spread": 500}
+        )
+        self.assertEqual(updated["resale_price"], 2200)
+        self.assertEqual(updated["extra_cost"], 50)
+        self.assertEqual(updated["min_spread"], 500)
+        item = {
+            "item_id": "900001",
+            "title": "国行 iPhone 14 Pro 256G",
+            "price": 1000,
+            "area": "上海",
+            "seller": "A",
+            "url": "https://www.goofish.com/item?id=900001",
+            "image_url": "",
+            "tags": [],
+            "published_at": None,
+        }
+        self.db.add_hit(self.task["id"], item, is_baseline=True)
+        hit = self.db.list_hits()[0]
+        self.assertEqual(hit["task_resale_price"], 2200)
+        self.assertEqual(hit["task_extra_cost"], 50)
+        self.assertEqual(hit["task_min_spread"], 500)
+
+    def test_old_database_gets_spread_columns(self) -> None:
+        old_path = Path(self.tmp.name) / "old.db"
+        conn = sqlite3.connect(old_path)
+        conn.execute(
+            """CREATE TABLE tasks (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL DEFAULT '', keyword TEXT NOT NULL,
+                description TEXT NOT NULL DEFAULT '', min_price REAL, max_price REAL,
+                include_terms TEXT NOT NULL DEFAULT '[]', exclude_terms TEXT NOT NULL DEFAULT '[]',
+                area_terms TEXT NOT NULL DEFAULT '[]', require_free_shipping INTEGER NOT NULL DEFAULT 0,
+                enabled INTEGER NOT NULL DEFAULT 1, baseline_done INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL, updated_at TEXT NOT NULL, last_checked_at TEXT,
+                last_status TEXT, last_error TEXT, last_new_count INTEGER NOT NULL DEFAULT 0
+            )"""
+        )
+        conn.commit()
+        conn.close()
+        migrated = Database(old_path)
+        with migrated.conn() as db_conn:
+            columns = {row["name"] for row in db_conn.execute("PRAGMA table_info(tasks)")}
+        self.assertIn("resale_price", columns)
+        self.assertIn("extra_cost", columns)
+        self.assertIn("min_spread", columns)
 
     def test_settings(self) -> None:
         self.assertEqual(self.db.get_setting("poll_interval"), "600")

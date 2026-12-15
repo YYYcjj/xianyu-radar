@@ -192,6 +192,21 @@ def _contains_any(haystack: str, terms: Iterable[str]) -> bool:
     return any(normalize(term) and normalize(term) in haystack for term in terms)
 
 
+def estimate_spread(task: dict[str, Any], price: Any) -> float | None:
+    """User-estimated net spread: expected resale price - buy price - other costs.
+
+    ``resale_price`` is a reference number entered by the user. The public
+    Xianyu search result only carries an asking price, not a transaction price.
+    """
+    resale = task.get("resale_price")
+    if resale is None or resale == "" or price is None or price == "":
+        return None
+    try:
+        return float(resale) - float(price) - float(task.get("extra_cost") or 0)
+    except (TypeError, ValueError):
+        return None
+
+
 def match_item(task: dict[str, Any], item: dict[str, Any]) -> bool:
     """Apply the task's local filters to one parsed search result."""
     price = item.get("price")
@@ -201,6 +216,11 @@ def match_item(task: dict[str, Any], item: dict[str, Any]) -> bool:
         return False
     if max_price is not None and (price is None or price > float(max_price)):
         return False
+    min_spread = task.get("min_spread")
+    if min_spread is not None:
+        spread = estimate_spread(task, price)
+        if spread is None or spread < float(min_spread):
+            return False
 
     haystack = normalize(item.get("title", "") + " " + " ".join(item.get("tags") or []))
     for term in task.get("include_terms") or []:
@@ -226,6 +246,12 @@ def reason_not_matched(task: dict[str, Any], item: dict[str, Any]) -> str:
         return "低于最低价"
     if task.get("max_price") is not None and (price is None or price > float(task["max_price"])):
         return "高于最高价"
+    if task.get("min_spread") is not None:
+        spread = estimate_spread(task, price)
+        if spread is None:
+            return "缺少价格，无法估算差价"
+        if spread < float(task["min_spread"]):
+            return "预估净差价不够"
     haystack = normalize(item.get("title", "") + " " + " ".join(item.get("tags") or []))
     for term in task.get("include_terms") or []:
         if normalize(term) not in haystack:

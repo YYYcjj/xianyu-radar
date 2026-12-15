@@ -32,7 +32,7 @@ from .auth import (
 )
 from .db import VALID_HIT_STATUSES, Database, now_iso
 from .engine import RadarEngine
-from .matching import split_terms
+from .matching import estimate_spread, split_terms
 from .nlp import parse_requirement
 from .notify import send_test_notification
 
@@ -146,7 +146,13 @@ def normalize_task_payload(
         data["name"] = str(payload.get("name") or "").strip()[:80]
     if has("description"):
         data["description"] = str(payload.get("description") or "").strip()[:2000]
-    for field, label in (("min_price", "最低价"), ("max_price", "最高价")):
+    for field, label in (
+        ("min_price", "最低价"),
+        ("max_price", "最高价"),
+        ("resale_price", "预计卖出价"),
+        ("extra_cost", "其他成本"),
+        ("min_spread", "最低净差价"),
+    ):
         if has(field):
             data[field] = _number_or_none(payload.get(field), label)
     for field, label in (
@@ -175,12 +181,17 @@ def normalize_task_payload(
     max_price = merged.get("max_price")
     if min_price is not None and max_price is not None and float(min_price) > float(max_price):
         raise ApiError("最低价不能高于最高价")
+    if merged.get("min_spread") is not None and merged.get("resale_price") is None:
+        raise ApiError("填写最低净差价前，请先填写预计卖出价")
     if creating:
         data.setdefault("description", "")
         data.setdefault("include_terms", [])
         data.setdefault("exclude_terms", [])
         data.setdefault("area_terms", [])
         data.setdefault("require_free_shipping", False)
+        data.setdefault("resale_price", None)
+        data.setdefault("extra_cost", 0)
+        data.setdefault("min_spread", None)
         data.setdefault("enabled", True)
         if not data.get("name"):
             data["name"] = data["keyword"][:40]
@@ -700,6 +711,10 @@ class RadarHandler(BaseHTTPRequestHandler):
                 "商品ID",
                 "标题",
                 "价格",
+                "预计卖出价",
+                "其他成本",
+                "预估净差价",
+                "回报率%",
                 "地区",
                 "卖家",
                 "标签",
@@ -711,6 +726,15 @@ class RadarHandler(BaseHTTPRequestHandler):
             ]
         )
         for hit in hits:
+            price = hit.get("price")
+            spread = estimate_spread(
+                {"resale_price": hit.get("task_resale_price"), "extra_cost": hit.get("task_extra_cost")},
+                price,
+            )
+            try:
+                roi = (spread / float(price) * 100) if spread is not None and float(price) > 0 else None
+            except (TypeError, ValueError):
+                roi = None
             writer.writerow(
                 [
                     _csv_safe(hit.get("task_name") or ""),
@@ -718,6 +742,10 @@ class RadarHandler(BaseHTTPRequestHandler):
                     _csv_safe(hit.get("item_id") or ""),
                     _csv_safe(hit.get("title") or ""),
                     hit.get("price") if hit.get("price") is not None else "",
+                    hit.get("task_resale_price") if hit.get("task_resale_price") is not None else "",
+                    hit.get("task_extra_cost") if hit.get("task_extra_cost") is not None else "",
+                    spread if spread is not None else "",
+                    round(roi, 2) if roi is not None else "",
                     _csv_safe(hit.get("area") or ""),
                     _csv_safe(hit.get("seller") or ""),
                     _csv_safe("、".join(hit.get("tags") or [])),

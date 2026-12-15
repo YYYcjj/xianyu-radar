@@ -25,6 +25,9 @@ CREATE TABLE IF NOT EXISTS tasks (
     exclude_terms TEXT NOT NULL DEFAULT '[]',
     area_terms TEXT NOT NULL DEFAULT '[]',
     require_free_shipping INTEGER NOT NULL DEFAULT 0,
+    resale_price REAL,
+    extra_cost REAL NOT NULL DEFAULT 0,
+    min_spread REAL,
     enabled INTEGER NOT NULL DEFAULT 1,
     baseline_done INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL,
@@ -106,6 +109,9 @@ TASK_EDITABLE_FIELDS = (
     "exclude_terms",
     "area_terms",
     "require_free_shipping",
+    "resale_price",
+    "extra_cost",
+    "min_spread",
     "enabled",
 )
 MATCHING_FIELDS = (
@@ -116,6 +122,9 @@ MATCHING_FIELDS = (
     "exclude_terms",
     "area_terms",
     "require_free_shipping",
+    "resale_price",
+    "extra_cost",
+    "min_spread",
 )
 VALID_HIT_STATUSES = ("new", "seen", "starred", "hidden")
 
@@ -198,6 +207,16 @@ class Database:
     def _init(self) -> None:
         with self.conn() as conn:
             conn.executescript(SCHEMA)
+            task_columns = {
+                row["name"] for row in conn.execute("PRAGMA table_info(tasks)").fetchall()
+            }
+            for name, definition in {
+                "resale_price": "REAL",
+                "extra_cost": "REAL NOT NULL DEFAULT 0",
+                "min_spread": "REAL",
+            }.items():
+                if name not in task_columns:
+                    conn.execute(f"ALTER TABLE tasks ADD COLUMN {name} {definition}")
             for key, value in DEFAULT_SETTINGS.items():
                 conn.execute(
                     "INSERT OR IGNORE INTO settings(key, value) VALUES (?, ?)",
@@ -237,6 +256,9 @@ class Database:
             "exclude_terms": data.get("exclude_terms", []),
             "area_terms": data.get("area_terms", []),
             "require_free_shipping": bool(data.get("require_free_shipping", False)),
+            "resale_price": data.get("resale_price"),
+            "extra_cost": 0 if data.get("extra_cost") is None else data.get("extra_cost"),
+            "min_spread": data.get("min_spread"),
             "enabled": bool(data.get("enabled", True)),
             "baseline_done": 0,
             "created_at": stamp,
@@ -396,7 +418,10 @@ class Database:
     def list_hits(self, limit: int = 300) -> list[dict[str, Any]]:
         with self.conn() as conn:
             rows = conn.execute(
-                """SELECT h.*, t.name AS task_name, t.keyword AS task_keyword
+                """SELECT h.*, t.name AS task_name, t.keyword AS task_keyword,
+                          t.resale_price AS task_resale_price,
+                          t.extra_cost AS task_extra_cost,
+                          t.min_spread AS task_min_spread
                    FROM hits h JOIN tasks t ON t.id = h.task_id
                    WHERE h.status != 'hidden'
                    ORDER BY h.found_at DESC, h.id DESC LIMIT ?""",
@@ -407,7 +432,10 @@ class Database:
     def all_hits_for_export(self) -> list[dict[str, Any]]:
         with self.conn() as conn:
             rows = conn.execute(
-                """SELECT h.*, t.name AS task_name, t.keyword AS task_keyword
+                """SELECT h.*, t.name AS task_name, t.keyword AS task_keyword,
+                          t.resale_price AS task_resale_price,
+                          t.extra_cost AS task_extra_cost,
+                          t.min_spread AS task_min_spread
                    FROM hits h JOIN tasks t ON t.id = h.task_id
                    WHERE h.status != 'hidden'
                    ORDER BY h.found_at DESC, h.id DESC"""

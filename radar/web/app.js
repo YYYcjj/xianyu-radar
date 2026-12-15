@@ -5,6 +5,7 @@ const state = {
   bootstrapped: false,
   knownHitIds: new Set(),
   feed: 'all',
+  sort: 'newest',
   query: '',
   editingTaskId: null,
   lastSig: '',
@@ -42,6 +43,22 @@ function formatPrice(value) {
     return null;
   }
   return Number(value).toLocaleString('zh-CN', { maximumFractionDigits: 2 });
+}
+
+function taskProfit(task, price) {
+  if (!task || price === null || price === undefined || price === '') return null;
+  const resaleRaw = task.resale_price;
+  if (resaleRaw === null || resaleRaw === undefined || resaleRaw === '') return null;
+  const buy = Number(price);
+  const resale = Number(resaleRaw);
+  const extra = Number(task.extra_cost || 0);
+  if (!Number.isFinite(buy) || !Number.isFinite(resale) || !Number.isFinite(extra)) return null;
+  const profit = resale - buy - extra;
+  return { profit, roi: buy > 0 ? (profit / buy) * 100 : null, resale, extra };
+}
+
+function hitProfit(hit) {
+  return taskProfit(findTask(hit.task_id), hit.price);
 }
 
 function parseDate(value) {
@@ -456,6 +473,19 @@ function filteredHits() {
         .includes(query)
     );
   }
+  if (state.sort === 'spread' || state.sort === 'roi') {
+    const field = state.sort;
+    hits = hits.slice().sort((a, b) => {
+      const pa = hitProfit(a);
+      const pb = hitProfit(b);
+      const va = pa ? (field === 'spread' ? pa.profit : pa.roi) : null;
+      const vb = pb ? (field === 'spread' ? pb.profit : pb.roi) : null;
+      if (va === null && vb === null) return 0;
+      if (va === null) return 1;
+      if (vb === null) return -1;
+      return vb - va;
+    });
+  }
   return hits;
 }
 
@@ -506,6 +536,17 @@ function hitCardHtml(hit) {
     price === null
       ? '<span class="hit-price">面议</span>'
       : `<span class="hit-price"><span class="currency">¥</span>${esc(price)}</span>`;
+  const profit = hitProfit(hit);
+  let profitHtml = '';
+  if (profit) {
+    const sign = profit.profit >= 0 ? '+' : '−';
+    const roi = profit.roi === null ? '' : `<span>回报率 ${sign}${Math.abs(profit.roi).toFixed(1)}%</span>`;
+    profitHtml = `<div class="hit-profit ${profit.profit >= 0 ? 'is-profit' : 'is-loss'}" title="预计卖价 ¥${esc(
+      formatPrice(profit.resale)
+    )} − 买入价 ¥${esc(formatPrice(hit.price))} − 其他成本 ¥${esc(formatPrice(profit.extra))}">
+      <span>预估净差价</span><strong>${sign}¥${esc(formatPrice(Math.abs(profit.profit)))}</strong>${roi}
+    </div>`;
+  }
   const taskName = hit.task_name || hit.task_keyword || '';
   const badges = [];
   if (showNew) badges.push('<span class="badge badge-new">新提醒</span>');
@@ -559,6 +600,7 @@ function hitCardHtml(hit) {
         ${priceHtml}
         <div class="hit-badges">${badges.join('')}</div>
       </div>
+      ${profitHtml}
       <div class="hit-meta">${metaHtml}</div>
       ${tags ? `<div class="hit-badges">${tags}</div>` : ''}
       <div class="hit-actions">${actions.join('')}</div>
@@ -586,6 +628,8 @@ function renderFeed() {
   };
   let subtitle = notes[state.feed] || notes.all;
   if (state.query.trim()) subtitle += ` · 搜「${state.query.trim()}」有 ${visible.length} 条`;
+  if (state.sort === 'spread') subtitle += ' · 按预估净差价从高到低';
+  else if (state.sort === 'roi') subtitle += ' · 按预估回报率从高到低';
   $('feedSub').textContent = subtitle;
   $('hitList').innerHTML = visible.length ? visible.map(hitCardHtml).join('') : emptyFeedHtml();
   $('btnReadAll').disabled = stats.new === 0;
@@ -609,6 +653,18 @@ function taskSummaryChips(task) {
     chips.push(`<span class="chip chip-exclude">排除 ${esc(task.exclude_terms.join('、'))}</span>`);
   }
   if (task.require_free_shipping) chips.push('<span class="chip chip-price">只看包邮</span>');
+  if (task.resale_price !== null && task.resale_price !== undefined && task.resale_price !== '') {
+    const resale = Number(task.resale_price);
+    if (Number.isFinite(resale)) {
+      let label = `预计卖 ¥${formatPrice(resale)}`;
+      const extra = Number(task.extra_cost || 0);
+      if (Number.isFinite(extra) && extra > 0) label += ` · 成本 ¥${formatPrice(extra)}`;
+      if (task.min_spread !== null && task.min_spread !== undefined && task.min_spread !== '') {
+        label += ` · 净差≥¥${formatPrice(task.min_spread)}`;
+      }
+      chips.push(`<span class="chip chip-profit">${esc(label)}</span>`);
+    }
+  }
   if (task.area_terms && task.area_terms.length) {
     chips.push(`<span class="chip">地区 ${esc(task.area_terms.join('、'))}</span>`);
   }
@@ -811,6 +867,9 @@ function openTaskModal(task = null) {
     $('fKeyword').value = task.keyword || '';
     $('fMin').value = task.min_price ?? '';
     $('fMax').value = task.max_price ?? '';
+    $('fResale').value = task.resale_price ?? '';
+    $('fExtraCost').value = task.extra_cost ?? 0;
+    $('fMinSpread').value = task.min_spread ?? '';
     $('fInclude').value = (task.include_terms || []).join('、');
     $('fExclude').value = (task.exclude_terms || []).join('、');
     $('fArea').value = (task.area_terms || []).join('、');
@@ -1205,6 +1264,28 @@ async function saveTaskForm(event) {
     setTaskFormError('最低价不能高于最高价。');
     return;
   }
+  const resaleRaw = $('fResale').value.trim();
+  const extraRaw = $('fExtraCost').value.trim();
+  const minSpreadRaw = $('fMinSpread').value.trim();
+  const resalePrice = resaleRaw === '' ? null : Number(resaleRaw);
+  const extraCost = extraRaw === '' ? 0 : Number(extraRaw);
+  const minSpread = minSpreadRaw === '' ? null : Number(minSpreadRaw);
+  if (resalePrice !== null && (!Number.isFinite(resalePrice) || resalePrice <= 0)) {
+    setTaskFormError('预计卖出价需要是大于 0 的数字。');
+    return;
+  }
+  if (!Number.isFinite(extraCost) || extraCost < 0) {
+    setTaskFormError('其他成本需要是不小于 0 的数字。');
+    return;
+  }
+  if (minSpread !== null && (!Number.isFinite(minSpread) || minSpread < 0)) {
+    setTaskFormError('最低净差价需要是不小于 0 的数字。');
+    return;
+  }
+  if (minSpread !== null && resalePrice === null) {
+    setTaskFormError('填写最低净差价前，请先填写预计卖出价。');
+    return;
+  }
   const payload = {
     keyword,
     name: $('fName').value.trim() || keyword,
@@ -1215,6 +1296,9 @@ async function saveTaskForm(event) {
     exclude_terms: splitTerms($('fExclude').value),
     area_terms: splitTerms($('fArea').value),
     require_free_shipping: $('fFreeShipping').checked,
+    resale_price: resalePrice,
+    extra_cost: extraCost,
+    min_spread: minSpread,
     enabled: $('fEnabled').checked,
   };
   state.taskSaving = true;
@@ -1351,6 +1435,10 @@ function bindEvents() {
   $('btnTestNotify').addEventListener('click', testNotify);
   $('feedSearch').addEventListener('input', (event) => {
     state.query = event.target.value;
+    renderFeed();
+  });
+  $('feedSort').addEventListener('change', (event) => {
+    state.sort = event.target.value;
     renderFeed();
   });
   $('btnReadAll').addEventListener('click', async () => {

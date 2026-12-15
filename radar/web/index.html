@@ -105,6 +105,11 @@
           </div>
           <div class="feed-tools">
             <input id="feedSearch" class="feed-search" type="search" maxlength="80" autocomplete="off" placeholder="搜发现：标题 / 地区 / 卖家" aria-label="搜索已发现的商品">
+            <select id="feedSort" class="feed-sort" aria-label="发现排序">
+              <option value="newest">最新发现</option>
+              <option value="spread">净差价最高</option>
+              <option value="roi">回报率最高</option>
+            </select>
             <div class="seg" id="feedTabs" role="tablist" aria-label="发现筛选">
               <button type="button" data-feed="all" class="active" role="tab" aria-selected="true">全部 <span id="tabAllCount">0</span></button>
               <button type="button" data-feed="new" role="tab" aria-selected="false">新提醒 <span id="tabNewCount">0</span></button>
@@ -180,6 +185,24 @@
             <span class="price-input"><span>¥</span><input id="fMax" name="max_price" type="number" min="0" step="1" inputmode="decimal" placeholder="不限"></span>
           </label>
         </div>
+
+        <div class="field-row">
+          <label class="field" for="fResale">
+            <span class="field-label">预计卖出价 <span class="label-note">填了才算差价</span></span>
+            <span class="price-input"><span>¥</span><input id="fResale" name="resale_price" type="number" min="0" step="1" inputmode="decimal" placeholder="例：2600"></span>
+          </label>
+          <label class="field" for="fExtraCost">
+            <span class="field-label">其他成本 <span class="label-note">可选</span></span>
+            <span class="price-input"><span>¥</span><input id="fExtraCost" name="extra_cost" type="number" min="0" step="1" inputmode="decimal" value="0"></span>
+          </label>
+        </div>
+        <div class="field-row">
+          <label class="field" for="fMinSpread">
+            <span class="field-label">最低净差价 <span class="label-note">可选 · 低于它不提醒</span></span>
+            <span class="price-input"><span>¥</span><input id="fMinSpread" name="min_spread" type="number" min="0" step="1" inputmode="decimal" placeholder="例：500"></span>
+          </label>
+        </div>
+        <p class="hint field-hint">预估净差价 = 预计卖出价 − 买入价 − 其他成本（运费 / 维修 / 手续费等）。这里填的是你自己的参考卖价，不是闲鱼成交价。</p>
 
         <div class="field-row">
           <label class="field" for="fInclude">
