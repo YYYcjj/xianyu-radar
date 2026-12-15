@@ -230,16 +230,16 @@
           <label class="field" for="sInterval">
             <span class="field-label">检查间隔</span>
             <select id="sInterval" name="poll_interval">
-              <option value="60">每 60 秒（快，但更容易遇到验证）</option>
-              <option value="90">每 90 秒（推荐）</option>
-              <option value="120">每 2 分钟</option>
+              <option value="120">每 2 分钟（较频繁，易遇到验证）</option>
               <option value="300">每 5 分钟</option>
-              <option value="600">每 10 分钟</option>
+              <option value="600">每 10 分钟（推荐）</option>
+              <option value="1200">每 20 分钟</option>
+              <option value="1800">每 30 分钟（更稳）</option>
             </select>
           </label>
           <label class="check settings-monitor-check"><input id="sMonitor" type="checkbox"><span>启用自动检查</span></label>
         </div>
-        <p class="hint">所有启用的条件会轮流查。间隔太短会增加被闲鱼要求验证的风险，建议至少 90 秒。</p>
+        <p class="hint">所有启用的条件会轮流查。间隔越短越容易触发闲鱼验证/风控；风控优先建议每 10 分钟或更久。</p>
 
         <h3 class="settings-section-title">提醒方式</h3>
         <div class="settings-notify-grid">

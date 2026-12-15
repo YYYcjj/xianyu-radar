@@ -22,6 +22,8 @@ services:
       # Render 免费实例只有 512MB 内存，有头 Chromium 会 OOM；用 headless shell。
       - key: XIANYU_HEADLESS
         value: "1"
+      - key: XIANYU_SEARCH_VIA_UI
+        value: "1"
       # 512MB 免费实例：登录等待最长 150 秒，检查完立即释放 Chromium；
       # 下一次检查会用保存的 cookies 自动重新打开。
       - key: XR_RECYCLE_BROWSER

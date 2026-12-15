@@ -183,7 +183,7 @@ class DatabaseTests(unittest.TestCase):
         self.assertEqual(by_id[hit_id2]["status"], "starred")  # 已收藏的不动
 
     def test_settings(self) -> None:
-        self.assertEqual(self.db.get_setting("poll_interval"), "90")
+        self.assertEqual(self.db.get_setting("poll_interval"), "600")
         self.db.set_settings({"poll_interval": "120", "bark_url": "https://api.day.app/abc"})
         self.assertEqual(self.db.get_setting("poll_interval"), "120")
         self.assertEqual(self.db.get_settings()["bark_url"], "https://api.day.app/abc")

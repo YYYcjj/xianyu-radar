@@ -28,13 +28,7 @@ from .notify import notify_hits
 log = logging.getLogger("radar.engine")
 
 SEARCH_URL = "https://www.goofish.com/search"
-# 直接打开闲鱼登录 iframe 的独立页面：比先开 www.goofish.com 首页轻很多
-# （首页 + 弹窗在 Render 免费实例 512MB 内存里会 OOM）。
-LOGIN_URL = (
-    "https://passport.goofish.com/mini_login.htm?lang=zh_cn&appName=xianyu"
-    "&appEntrance=web&styleType=vertical&bizParams=&notLoadSsoView=false"
-    "&notKeepLogin=false&isMobile=false&qrCodeFirst=false&stie=77&rnd="
-)
+GOOFISH_HOME = "https://www.goofish.com/"
 # 必须匹配精确的接口路径；同名前缀还有 .shade / .item.search.activate 等响应。
 SEARCH_API_PATH = "/h5/mtop.taobao.idlemtopsearch.pc.search/1.0/"
 
@@ -86,6 +80,7 @@ class RadarEngine(threading.Thread):
         self._login_page = None
         self.recycle_browser = os.environ.get("XR_RECYCLE_BROWSER", "0") == "1"
         self._browser_opened_at = 0.0
+        self._quiet_until = 0.0
 
         logged_in = self.db.get_setting("logged_in", "0") == "1"
         self._state: dict[str, Any] = {
@@ -421,32 +416,29 @@ class RadarEngine(threading.Thread):
             return
         self._last_login_screen_at = now
         try:
-            # 整页截图里二维码只有约 150px，网页再一缩小就难扫。直接只截
-            # 闲鱼登录页的二维码区域（190×190），放到网页里就是大图。
-            clip: dict[str, float] | None = None
-            try:
-                qr = page.locator("#qrcode-img")
-                if qr.count():
-                    box = qr.first.bounding_box()
-                    if box and box.get("width", 0) > 0 and box.get("height", 0) > 0:
-                        pad = 18.0
-                        clip = {
-                            "x": max(0.0, round(box["x"] - pad, 1)),
-                            "y": max(0.0, round(box["y"] - pad, 1)),
-                            "width": round(box["width"] + pad * 2, 1),
-                            "height": round(box["height"] + pad * 2, 1),
-                        }
-            except Exception:  # noqa: BLE001 - fall back to the full page
-                clip = None
-            screenshot_options: dict[str, Any] = {
-                "path": str(self.login_screen_file),
-                "full_page": False,
-                "timeout": 20000,
-            }
-            if clip is not None:
-                screenshot_options["clip"] = clip
-            page.screenshot(**screenshot_options)
-            self._set_state(login_screen_at=now_iso())
+            # 正常的官网首页是把登录框放在 passport iframe 里，所以要到
+            # frame 里找 #qrcode-img。只截二维码本身（约 190×190），放到
+            # 网页里就足够大；没有看到官方登录框前不报 login_screen_at，
+            # 避免用户看到骨架屏误以为“登录页没出来”。
+            qr = None
+            for frame in page.frames:
+                try:
+                    candidate = frame.locator("#qrcode-img")
+                    if candidate.count() > 0:
+                        qr = candidate.first
+                        break
+                except Exception:  # noqa: BLE001
+                    continue
+            if qr is not None:
+                qr.screenshot(path=str(self.login_screen_file), timeout=20000)
+                self._set_state(login_screen_at=now_iso())
+                return
+            has_login_frame = any("passport.goofish.com" in frame.url for frame in page.frames)
+            if has_login_frame:
+                page.screenshot(
+                    path=str(self.login_screen_file), full_page=False, timeout=20000
+                )
+                self._set_state(login_screen_at=now_iso())
         except Exception:  # noqa: BLE001 - a screenshot failure must not stop monitoring
             log.debug("login screen screenshot failed", exc_info=True)
 
@@ -473,11 +465,7 @@ class RadarEngine(threading.Thread):
                 except Exception:  # noqa: BLE001
                     pass
                 self._page = page
-            page.goto(
-                LOGIN_URL + str(time.time()),
-                wait_until="domcontentloaded",
-                timeout=45000,
-            )
+            page.goto(GOOFISH_HOME, wait_until="domcontentloaded", timeout=45000)
             page.bring_to_front()
             if self.recycle_browser:
                 self._browser_opened_at = time.time()
@@ -532,6 +520,9 @@ class RadarEngine(threading.Thread):
                 message="登录成功，云浏览器将按需启动检查。",
             )
             self.add_activity("登录验证成功（已检测到闲鱼登录 cookie）", "success")
+            # 登录成功后不要立刻查搜索：先让页面稳定几分钟，像真人登录后
+            # 而不是拿着 cookie 马上开始抓数据。
+            self._quiet_until = time.time() + random.uniform(120, 240)
             self._wake.set()
         except LoginRequiredError as error:
             self.db.set_setting("logged_in", "0")
@@ -639,12 +630,30 @@ class RadarEngine(threading.Thread):
             return RiskControlError("页面要求完成安全验证")
         return SearchError(message)
 
+    def _search_via_ui(self, page: Any, keyword: str) -> Any:
+        """像真人一样在官网搜索框输入关键词并按回车。"""
+        search_input = page.locator('input[type="text"][class*="search-input"]').first
+        if search_input.count() == 0:
+            page.goto(GOOFISH_HOME, wait_until="domcontentloaded", timeout=45000)
+            search_input = page.locator('input[type="text"][class*="search-input"]').first
+        search_input.wait_for(state="visible", timeout=30000)
+        page.wait_for_timeout(random.randint(700, 1600))
+        search_input.click(timeout=15000)
+        search_input.fill(keyword)
+        page.wait_for_timeout(random.randint(200, 600))
+        with page.expect_response(self._is_search_response, timeout=30000) as info:
+            search_input.press("Enter")
+        return info.value
+
     def _search_once(self, page: Any, keyword: str) -> dict[str, Any]:
         url = SEARCH_URL + "?" + urllib.parse.urlencode({"q": keyword})
         try:
-            with page.expect_response(self._is_search_response, timeout=30000) as info:
-                page.goto(url, wait_until="commit", timeout=45000)
-            response = info.value
+            if os.environ.get("XIANYU_SEARCH_VIA_UI", "1") != "0":
+                response = self._search_via_ui(page, keyword)
+            else:
+                with page.expect_response(self._is_search_response, timeout=30000) as info:
+                    page.goto(url, wait_until="commit", timeout=45000)
+                response = info.value
         except Exception as error:  # noqa: BLE001
             message = str(error)
             if "has been closed" in message or "Target closed" in message:
@@ -685,6 +694,8 @@ class RadarEngine(threading.Thread):
         self._ensure_browser()
 
     def _due_tasks(self) -> list[dict[str, Any]]:
+        if time.time() < self._quiet_until:
+            return []
         settings = self.db.get_settings()
         interval = max(30, int(settings.get("poll_interval", "90") or 90))
         auto = settings.get("monitor_enabled", "1") == "1"

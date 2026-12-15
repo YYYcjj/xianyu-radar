@@ -750,9 +750,9 @@ class RadarServer(ThreadingHTTPServer):
     def public_settings(self) -> dict[str, Any]:
         raw = self.db.get_settings()
         try:
-            poll_interval = int(raw.get("poll_interval", "90"))
+            poll_interval = int(raw.get("poll_interval", "600"))
         except ValueError:
-            poll_interval = 90
+            poll_interval = 600
         return {
             "poll_interval": poll_interval,
             "monitor_enabled": raw.get("monitor_enabled", "1") == "1",
