@@ -11,6 +11,7 @@ from radar.db import Database
 from radar.engine import (
     LoginRequiredError,
     RadarEngine,
+    RiskControlError,
 )
 
 
@@ -102,12 +103,27 @@ class EnginePollingTests(unittest.TestCase):
         self.assertFalse(self.engine.snapshot()["logged_in"])
         self.assertEqual(self.db.get_setting("logged_in"), "0")
 
+
+    def test_login_cookie_detection_uses_unb_only(self) -> None:
+        class Ctx:
+            def __init__(self, cookies):
+                self._cookies = cookies
+
+            def cookies(self):
+                return self._cookies
+
+        self.engine._ctx = Ctx([{"name": "cookie2", "value": "x"}])
+        self.assertFalse(self.engine._has_xianyu_login_cookie())
+        self.engine._ctx = Ctx([{"name": "unb", "value": "123"}])
+        self.assertTrue(self.engine._has_xianyu_login_cookie())
+        self.engine._ctx = None
+
     def test_payload_validation_catches_unauthenticated_http_200(self) -> None:
         unauth = {
             "ret": ["RGV587_ERROR::SM::哎哟喂,被挤爆啦,请稍后重试!"],
             "data": {"url": "https://passport.goofish.com/mini_login.htm?lang=zh_cn"},
         }
-        with self.assertRaises(LoginRequiredError):
+        with self.assertRaises(RiskControlError):
             self.engine._validate_search_payload(unauth)
         self.engine._validate_search_payload({"ret": ["SUCCESS::调用成功"], "data": {}})
         with self.assertRaises(Exception):

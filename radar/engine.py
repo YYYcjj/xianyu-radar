@@ -387,6 +387,19 @@ class RadarEngine(threading.Thread):
         except Exception:  # noqa: BLE001
             return False
 
+    def _has_xianyu_login_cookie(self) -> bool:
+        """闲鱼的登录成功 cookie 叫 unb（登录前不会出现）。"""
+        if self._ctx is None:
+            return False
+        try:
+            return any(
+                cookie.get("name") == "unb" and cookie.get("value")
+                for cookie in self._ctx.cookies()
+            )
+        except Exception:  # noqa: BLE001
+            log.warning("could not read cookies for login verification", exc_info=True)
+            return False
+
     # ------------------------------------------------------------------ login
 
     def _capture_login_screen_if_needed(self) -> None:
@@ -481,10 +494,25 @@ class RadarEngine(threading.Thread):
             if page is None or page.is_closed():
                 page = self._ctx.new_page()
                 self._page = page
-            payload = self._search_once(page, "手环")
-            items = parse_search_payload(payload)
-            if not items:
-                raise SearchError("验证时没有取到任何搜索结果（可能还没登录成功，或页面异常）")
+            # 扫码确认后，闲鱼会给浏览器写入登录 cookie `unb`。
+            # 不要立刻发搜索请求做验证：那些请求很容易被闲鱼限流（RGV587），
+            # 会把“已登录但被限流”误报成“要求登录”。
+            found = self._has_xianyu_login_cookie()
+            if not found:
+                deadline = time.time() + 4.0
+                while time.time() < deadline:
+                    time.sleep(0.7)
+                    if self._has_xianyu_login_cookie():
+                        found = True
+                        break
+            if not found:
+                log.info(
+                    "verify login: no unb cookie; page url=%s",
+                    (page.url or "").split("?")[0],
+                )
+                raise LoginRequiredError(
+                    "还没有检测到登录成功，请用手机闲鱼扫码并在手机上确认，稍等几秒后再试"
+                )
             self.db.set_setting("logged_in", "1")
             self._save_browser_state()
             self._set_state(
@@ -497,14 +525,14 @@ class RadarEngine(threading.Thread):
                 busy=False,
                 message="登录成功，云浏览器将按需启动检查。",
             )
-            self.add_activity(f"登录验证成功（测试搜索取到 {len(items)} 条结果）", "success")
+            self.add_activity("登录验证成功（已检测到闲鱼登录 cookie）", "success")
             self._wake.set()
         except LoginRequiredError as error:
             self.db.set_setting("logged_in", "0")
             self._set_state(
                 logged_in=False,
                 busy=False,
-                message="还没有检测到登录成功。请在浏览器里扫码登录后再点验证。",
+                message="还没有检测到登录成功。请用手机闲鱼扫码并在手机上确认，然后再点「我已登录，验证一下」。",
             )
             self.add_activity("登录验证未通过：" + str(error), "warning")
         except RiskControlError as error:
@@ -564,12 +592,13 @@ class RadarEngine(threading.Thread):
         if "SUCCESS" in upper_ret:
             return
         log.warning("search API ret: %s", ret[:240])
-        # 未登录时闲鱼也会返回 HTTP 200，但 ret 是 RGV587_ERROR / 失败信息，
-        # data.url 指向 passport.goofish.com 的扫码页。
-        if self._payload_mentions_login(payload):
-            raise LoginRequiredError("闲鱼要求登录，请重新扫码登录")
+        # RGV587_ERROR::SM::…被挤爆啦 是闲鱼的限流/风控，不是登录过期。
+        # 不能把它当成 LoginRequired——否则会把已登录的 cookies 清掉。
         if "RGV587_ERROR" in upper_ret or "被挤爆" in ret:
             raise RiskControlError("闲鱼暂时限流或要求验证，请稍后再试")
+        # 未登录时闲鱼也会返回 HTTP 200，data.url 会指向 passport 登录页。
+        if self._payload_mentions_login(payload):
+            raise LoginRequiredError("闲鱼要求登录，请重新扫码登录")
         raise SearchError("闲鱼返回失败：" + (ret[:100] or "没有 ret 字段"))
 
     def _save_debug_screenshot(self, page: Any, name: str = "last_search") -> None:
@@ -751,6 +780,13 @@ class RadarEngine(threading.Thread):
             self._set_state(message="登录已失效，请重新打开登录窗口扫码。")
             return True
         except RiskControlError as error:
+            if not self._has_xianyu_login_cookie():
+                self.db.set_setting("logged_in", "0")
+                self._set_state(logged_in=False, busy=False, current_task="")
+                self._record_error(task_id, str(error), now_iso())
+                self.add_activity("登录状态失效了，请重新打开登录窗口扫码", "warning")
+                self._set_state(message="登录已失效，请重新打开登录窗口扫码。")
+                return True
             self.db.record_task_check(
                 task_id, checked_at=now_iso(), status="error", error=str(error)[:500]
             )

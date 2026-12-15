@@ -358,7 +358,7 @@ function renderBanner() {
     eyebrow.textContent = '开始前只有一步';
     title.textContent = '先把闲鱼登录起来';
     intro.textContent = engine.cloud_recycle
-      ? '点右侧按钮生成闲鱼登录二维码，用手机闲鱼 App 扫描下方显示的登录画面，完成后点「我已登录，验证一下」。二维码约两分钟有效，过期重新打开即可。'
+      ? '点右侧按钮生成闲鱼登录二维码，用手机闲鱼 App 扫描下方显示的登录画面，并在手机上点确认登录，然后点「我已登录，验证一下」。二维码约两分钟有效，过期重新打开即可。'
       : '点右侧按钮会打开闲鱼登录窗口：可以扫电脑上 Edge 窗口里的二维码；看不到窗口时，下方也会显示登录画面。监控期间窗口可以最小化，但请不要关闭。';
     steps.classList.remove('hidden');
     openBtn.classList.remove('hidden');
@@ -372,7 +372,7 @@ function renderBanner() {
     else if (engine.browser === 'error') hintText = engine.message || '浏览器启动失败，详情见 data/radar.log';
     else if (engine.browser === 'running' && engine.login_window_open) {
       hintText = engine.cloud_recycle
-        ? '二维码已生成：用手机闲鱼 App 扫下面显示的登录画面，完成后点「我已登录，验证一下」。'
+        ? '二维码已生成：用手机闲鱼 App 扫下面显示的登录画面，并在手机上点确认登录，完成后点「我已登录，验证一下」。'
         : '登录窗口已打开：在 Edge 里扫码，或在下面显示的登录画面里扫码，完成后点「我已登录，验证一下」。';
     } else if (engine.message) hintText = engine.message;
     hint.textContent = hintText;
