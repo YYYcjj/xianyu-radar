@@ -220,6 +220,14 @@ class RadarEngine(threading.Thread):
             headless = (os.environ.get("XIANYU_HEADLESS") or "").strip().lower() in {
                 "1", "true", "yes", "on"
             }
+            user_agent = None
+            if headless:
+                # 无头 Chromium 的默认 UA 带 HeadlessChrome，闲鱼会返回“非法访问”。
+                # 只替换 UA 成正常 Chrome 即可正常显示登录二维码。
+                user_agent = (os.environ.get("XIANYU_USER_AGENT") or "").strip() or (
+                    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+                    "(KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36"
+                )
             for channel in channels:
                 kwargs: dict[str, Any] = {
                     "headless": headless,
@@ -235,6 +243,8 @@ class RadarEngine(threading.Thread):
                 }
                 if channel:
                     kwargs["channel"] = channel
+                if user_agent:
+                    kwargs["user_agent"] = user_agent
                 try:
                     context = self._pw.chromium.launch_persistent_context(
                         str(self.profile_dir), **kwargs
