@@ -19,6 +19,9 @@ services:
       # 低内存 Linux 容器里 Chromium 的额外参数（由 radar/engine.py 读取）
       - key: XIANYU_BROWSER_ARGS
         value: --no-sandbox --disable-gpu
+      # Render 免费实例只有 512MB 内存，有头 Chromium 会 OOM；用 headless shell。
+      - key: XIANYU_HEADLESS
+        value: "1"
       # 免费 Render 实例没有持久盘：把数据快照存到一个私有 GitHub 仓库。
       # 填入 YYYcjj/xianyu-radar-data 和一个有 repo 权限的 GitHub token。
       - key: XR_BACKUP_REPO

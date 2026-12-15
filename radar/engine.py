@@ -217,9 +217,12 @@ class RadarEngine(threading.Thread):
             context = None
             last_error: Exception | None = None
             extra_browser_args = (os.environ.get("XIANYU_BROWSER_ARGS") or "").split()
+            headless = (os.environ.get("XIANYU_HEADLESS") or "").strip().lower() in {
+                "1", "true", "yes", "on"
+            }
             for channel in channels:
                 kwargs: dict[str, Any] = {
-                    "headless": False,
+                    "headless": headless,
                     "locale": "zh-CN",
                     "timezone_id": "Asia/Shanghai",
                     "viewport": {"width": 1360, "height": 900},
