@@ -77,6 +77,8 @@ class RadarEngine(threading.Thread):
         self._ctx = None
         self._page = None
         self._login_page = None
+        self.recycle_browser = os.environ.get("XR_RECYCLE_BROWSER", "0") == "1"
+        self._browser_opened_at = 0.0
 
         logged_in = self.db.get_setting("logged_in", "0") == "1"
         self._state: dict[str, Any] = {
@@ -90,6 +92,7 @@ class RadarEngine(threading.Thread):
             "last_poll_at": None,
             "last_notify_error": "",
             "login_screen_at": None,
+            "cloud_recycle": self.recycle_browser,
         }
 
     # ------------------------------------------------------------- public API
@@ -143,9 +146,12 @@ class RadarEngine(threading.Thread):
                 if self._stop.is_set():
                     break
                 try:
-                    self._maybe_auto_start()
+                    if not self.recycle_browser:
+                        self._maybe_auto_start()
                     self._poll_due_tasks()
                     self._capture_login_screen_if_needed()
+                    if self.recycle_browser:
+                        self._maybe_release_browser()
                 except Exception:  # noqa: BLE001 - keep the worker alive
                     log.error("engine loop error:\n%s", traceback.format_exc())
                     self._set_state(busy=False, current_task="", message="引擎内部出错，详情见日志")
@@ -265,6 +271,7 @@ class RadarEngine(threading.Thread):
             pages = context.pages
             self._page = pages[0] if pages else context.new_page()
             self._page.set_default_timeout(15000)
+            self._browser_opened_at = time.time()
             self._set_state(
                 browser="running",
                 message="监控浏览器已打开。登录后可以最小化，但不要关闭。",
@@ -321,7 +328,33 @@ class RadarEngine(threading.Thread):
         self._page = None
         self._login_page = None
         self._pw = None
+        self._browser_opened_at = 0.0
         self._set_state(browser="stopped", login_window_open=False, login_screen_at=None)
+
+    def _maybe_release_browser(self) -> None:
+        """Render free has only 512MB: release Chromium between login/check rounds.
+
+        While we are waiting for a QR scan the browser stays up for a bounded time;
+        otherwise (after a check or after a successful login) it is closed right
+        away. The next due check opens it again with the saved cookies.
+        """
+        if self._ctx is None or self._state.get("busy"):
+            return
+        if self._state.get("login_window_open"):
+            try:
+                ttl = float(os.environ.get("XR_LOGIN_WAIT_TTL", "150"))
+            except ValueError:
+                ttl = 150.0
+            if time.time() - self._browser_opened_at <= ttl:
+                return
+            self._close_browser()
+            self._set_state(
+                message="登录二维码等待超时，云端浏览器已关闭以节省内存。需要登录时请重新点「打开闲鱼登录窗口」。"
+            )
+            self.add_activity("登录二维码等待超时，已关闭云端浏览器（省内存）", "info")
+            return
+        log.info("cloud recycle: releasing browser after round")
+        self._close_browser()
 
     def _reset_browser_after_crash(self, error: Exception) -> None:
         text = str(error)
@@ -412,6 +445,8 @@ class RadarEngine(threading.Thread):
                 timeout=45000,
             )
             page.bring_to_front()
+            if self.recycle_browser:
+                self._browser_opened_at = time.time()
             self._set_state(
                 login_window_open=True,
                 message="请在弹出的浏览器里用闲鱼 App 扫码登录，完成后回来点「我已登录，验证一下」。",
@@ -439,9 +474,13 @@ class RadarEngine(threading.Thread):
             self._save_browser_state()
             self._set_state(
                 logged_in=True,
-                login_window_open=bool(self._login_page and not self._login_page.is_closed()),
+                login_window_open=(
+                    False
+                    if self.recycle_browser
+                    else bool(self._login_page and not self._login_page.is_closed())
+                ),
                 busy=False,
-                message="登录成功。监控窗口可以最小化，但不要关闭。",
+                message="登录成功，云浏览器将按需启动检查。",
             )
             self.add_activity(f"登录验证成功（测试搜索取到 {len(items)} 条结果）", "success")
             self._wake.set()

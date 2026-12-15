@@ -286,6 +286,7 @@ function enginePillInfo(data) {
   if (!engine.logged_in) return [engine.browser === 'running' ? '等待登录' : '未登录', 'idle'];
   if (!settings.monitor_enabled) return ['已暂停', 'idle'];
   if (engine.browser === 'running') return ['监控中', 'ok'];
+  if (engine.cloud_recycle) return ['云端待命', 'ok'];
   return ['待启动', 'warn'];
 }
 
@@ -356,18 +357,23 @@ function renderBanner() {
   if (!logged) {
     eyebrow.textContent = '开始前只有一步';
     title.textContent = '先把闲鱼登录起来';
-    intro.textContent =
-      '点右侧按钮会打开闲鱼登录窗口：可以扫电脑上 Edge 窗口里的二维码；看不到窗口时，下方也会显示登录画面。监控期间窗口可以最小化，但请不要关闭。';
+    intro.textContent = engine.cloud_recycle
+      ? '点右侧按钮生成闲鱼登录二维码，用手机闲鱼 App 扫描下方显示的登录画面，完成后点「我已登录，验证一下」。二维码约两分钟有效，过期重新打开即可。'
+      : '点右侧按钮会打开闲鱼登录窗口：可以扫电脑上 Edge 窗口里的二维码；看不到窗口时，下方也会显示登录画面。监控期间窗口可以最小化，但请不要关闭。';
     steps.classList.remove('hidden');
     openBtn.classList.remove('hidden');
     verifyBtn.classList.remove('hidden');
     openBtn.textContent = engine.browser === 'error' ? '重试打开登录窗口' : '打开闲鱼登录窗口';
     verifyBtn.textContent = '我已登录，验证一下';
-    let hintText = '登录状态只保存在这台电脑上。';
+    let hintText = engine.cloud_recycle
+      ? '登录状态保存在 Render 云端，重启后会自动恢复。'
+      : '登录状态只保存在这台电脑上。';
     if (engine.busy) hintText = '正在验证登录状态，请稍候…';
     else if (engine.browser === 'error') hintText = engine.message || '浏览器启动失败，详情见 data/radar.log';
     else if (engine.browser === 'running' && engine.login_window_open) {
-      hintText = '登录窗口已打开：在 Edge 里扫码，或在下面显示的登录画面里扫码，完成后点「我已登录，验证一下」。';
+      hintText = engine.cloud_recycle
+        ? '二维码已生成：用手机闲鱼 App 扫下面显示的登录画面，完成后点「我已登录，验证一下」。'
+        : '登录窗口已打开：在 Edge 里扫码，或在下面显示的登录画面里扫码，完成后点「我已登录，验证一下」。';
     } else if (engine.message) hintText = engine.message;
     hint.textContent = hintText;
     openBtn.disabled = Boolean(engine.busy);
@@ -375,6 +381,19 @@ function renderBanner() {
     return;
   }
 
+  if (engine.cloud_recycle) {
+    eyebrow.textContent = '云端按需监控';
+    title.textContent = '登录已保存，云浏览器休眠中';
+    intro.textContent =
+      'Render 免费版内存只有 512MB。为了稳定运行，云端浏览器只在需要时自动打开，检查完成后自动关闭，无需你操作。';
+    steps.classList.add('hidden');
+    openBtn.classList.remove('hidden');
+    verifyBtn.classList.add('hidden');
+    openBtn.textContent = '立即启动云浏览器';
+    openBtn.disabled = Boolean(engine.busy || engine.browser === 'starting');
+    hint.textContent = engine.message || '下一次自动检查时会自动重新打开云端浏览器。';
+    return;
+  }
   // 已登录，但监控浏览器没有跑起来
   eyebrow.textContent = engine.browser === 'error' ? '浏览器出了问题' : '监控窗口没开着';
   title.textContent = engine.browser === 'error' ? '浏览器没能启动' : '重新打开监控浏览器';

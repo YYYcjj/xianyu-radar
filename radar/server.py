@@ -8,6 +8,7 @@ import io
 import json
 import logging
 import math
+import os
 import re
 import threading
 import time
@@ -399,7 +400,24 @@ class RadarHandler(BaseHTTPRequestHandler):
                 self._serve_file(candidate)
                 return
             if path == "/api/health":
-                self._json({"ok": True, "app": "xianyu-radar", "version": __version__})
+                payload = {"ok": True, "app": "xianyu-radar", "version": __version__}
+                try:
+                    import pathlib
+
+                    total_kb = 0
+                    for entry in os.listdir("/proc"):
+                        if entry.isdigit():
+                            status = pathlib.Path("/proc", entry, "status").read_text(
+                                errors="ignore"
+                            )
+                            for line in status.splitlines():
+                                if line.startswith("VmRSS:"):
+                                    total_kb += int(line.split()[1])
+                                    break
+                    payload["memory_mb"] = round(total_kb / 1024)
+                except Exception:  # noqa: BLE001 - diagnostics only
+                    pass
+                self._json(payload)
                 return
             if path == "/api/auth/status":
                 self._json(self._auth_status_payload(user))
