@@ -81,6 +81,24 @@ class RadarEngine(threading.Thread):
         self.recycle_browser = os.environ.get("XR_RECYCLE_BROWSER", "0") == "1"
         self._browser_opened_at = 0.0
         self._quiet_until = 0.0
+        try:
+            self.search_min_gap = max(0, int(os.environ.get("XR_MIN_SEARCH_GAP_SECONDS", "300")))
+        except ValueError:
+            self.search_min_gap = 300
+        try:
+            self.daily_search_limit = max(1, int(os.environ.get("XR_DAILY_SEARCH_LIMIT", "30")))
+        except ValueError:
+            self.daily_search_limit = 30
+        self._search_day = self.db.get_setting("search_day", "")
+        try:
+            self._search_count_today = int(self.db.get_setting("search_count_today", "0") or 0)
+        except ValueError:
+            self._search_count_today = 0
+        try:
+            self._last_search_epoch = float(self.db.get_setting("last_search_epoch", "0") or 0)
+        except ValueError:
+            self._last_search_epoch = 0.0
+        self._budget_notice_day = ""
 
         logged_in = self.db.get_setting("logged_in", "0") == "1"
         self._state: dict[str, Any] = {
@@ -110,6 +128,19 @@ class RadarEngine(threading.Thread):
             and data.get("browser") == "running"
         )
         data["automatic_enabled"] = settings.get("monitor_enabled", "1") == "1"
+        today = datetime.now().date().isoformat()
+        count_today = self._search_count_today if self._search_day == today else 0
+        data["search_budget"] = {
+            "day": today,
+            "count_today": count_today,
+            "daily_limit": self.daily_search_limit,
+            "min_gap_seconds": self.search_min_gap,
+            "last_search_at": (
+                datetime.fromtimestamp(self._last_search_epoch).isoformat(timespec="seconds")
+                if self._last_search_epoch
+                else None
+            ),
+        }
         return data
 
     def submit(self, command: str, **payload: Any) -> None:
@@ -186,6 +217,10 @@ class RadarEngine(threading.Thread):
                         pass
                 elif command == "check_all":
                     self._force_all = True
+                    # 排队成逐任务检查，避免一次把所有条件连续查完。
+                    for task in self.db.list_tasks():
+                        if task.get("enabled"):
+                            self._force_check.add(int(task["id"]))
                     self._set_state(message="马上检查所有监控条件…")
                 elif command == "wake":
                     pass
@@ -693,14 +728,46 @@ class RadarEngine(threading.Thread):
             return
         self._ensure_browser()
 
+    def _reset_search_day_if_needed(self) -> None:
+        today = datetime.now().date().isoformat()
+        if today != self._search_day:
+            self._search_day = today
+            self._search_count_today = 0
+            self.db.set_settings({"search_day": today, "search_count_today": "0"})
+
+    def _record_search_attempt(self) -> None:
+        """Every actual search attempt counts toward the global risk budget."""
+        self._reset_search_day_if_needed()
+        self._search_count_today += 1
+        self._last_search_epoch = time.time()
+        self.db.set_settings(
+            {
+                "search_count_today": str(self._search_count_today),
+                "last_search_epoch": str(self._last_search_epoch),
+            }
+        )
+
     def _due_tasks(self) -> list[dict[str, Any]]:
-        if time.time() < self._quiet_until:
+        now = time.time()
+        if now < self._quiet_until:
+            return []
+        self._reset_search_day_if_needed()
+        if self._search_count_today >= self.daily_search_limit:
+            if self._budget_notice_day != self._search_day:
+                self._budget_notice_day = self._search_day
+                self._force_check.clear()
+                self._force_all = False
+                self._set_state(
+                    message=f"今日查询已达安全上限（{self.daily_search_limit} 次），已暂停自动查询，明天会重置。"
+                )
+                self.add_activity("今日查询已达安全上限，已暂停自动查询", "warning")
+            return []
+        if self.search_min_gap and now - self._last_search_epoch < self.search_min_gap:
             return []
         settings = self.db.get_settings()
         interval = max(30, int(settings.get("poll_interval", "90") or 90))
         auto = settings.get("monitor_enabled", "1") == "1"
         tasks = self.db.list_tasks()
-        now = time.time()
         selected: list[tuple[float, dict[str, Any]]] = []
         for task in tasks:
             task_id = int(task["id"])
@@ -732,9 +799,12 @@ class RadarEngine(threading.Thread):
             return
         tasks = self._due_tasks()
         if not tasks:
-            self._force_check.clear()
-            self._force_all = False
+            # 不要在这里清空 _force_check：此刻可能只是被全局间隔或当日上限挡住，
+            # 到下一次允许时还要继续处理排队中的条件。
             return
+        if self.search_min_gap > 0:
+            # 无论有多少任务同时到期，一轮最多发起一次搜索，下一次至少等 min_gap 后。
+            tasks = tasks[:1]
         if not self._ensure_browser():
             self._force_check.clear()
             self._force_all = False
@@ -788,6 +858,7 @@ class RadarEngine(threading.Thread):
                 page = self._ctx.new_page()
                 self._page = page
                 page.set_default_timeout(15000)
+            self._record_search_attempt()
             payload = self._search_once(page, task["keyword"])
         except LoginRequiredError as error:
             self.db.set_setting("logged_in", "0")

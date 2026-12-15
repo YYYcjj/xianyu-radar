@@ -839,6 +839,15 @@ function openSettingsModal() {
     interval.value = String(settings.poll_interval);
   }
   $('sMonitor').checked = Boolean(settings.monitor_enabled);
+  const budget = (state.data.engine && state.data.engine.search_budget) || {};
+  const budgetLine = $('searchBudgetLine');
+  if (budgetLine) {
+    const gapMinutes = Math.round(Number(budget.min_gap_seconds || 0) / 60);
+    const last = budget.last_search_at ? shortDateTime(budget.last_search_at) : '尚未查询';
+    budgetLine.textContent =
+      `硬限制：今日已查询 ${budget.count_today ?? 0} / ${budget.daily_limit ?? '—'} 次；` +
+      `两次查询至少间隔 ${gapMinutes} 分钟；最近一次：${last}。`;
+  }
   $('sMac').checked = Boolean(settings.notify_macos);
   $('sBark').value = settings.bark_url || '';
   $('sFeishu').value = settings.feishu_webhook || '';
@@ -1112,7 +1121,7 @@ async function checkAll() {
   }
   try {
     await api('/api/check_all', { method: 'POST', body: {} });
-    showToast('已经安排立即检查，稍等几秒…', 'info');
+    showToast('已排队，会按防风控间隔逐步检查。', 'info');
   } catch (error) {
     showToast(error.message || String(error), 'error');
   }
@@ -1125,7 +1134,7 @@ async function checkTask(taskId) {
   }
   try {
     await api(`/api/tasks/${taskId}/check`, { method: 'POST', body: {} });
-    showToast('已经安排立即检查，稍等几秒…', 'info');
+    showToast('已排队，会按防风控间隔逐步检查。', 'info');
   } catch (error) {
     showToast(error.message || String(error), 'error');
   }

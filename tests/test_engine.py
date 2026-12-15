@@ -3,6 +3,7 @@ from __future__ import annotations
 import copy
 import json
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -117,6 +118,18 @@ class EnginePollingTests(unittest.TestCase):
         self.engine._ctx = Ctx([{"name": "unb", "value": "123"}])
         self.assertTrue(self.engine._has_xianyu_login_cookie())
         self.engine._ctx = None
+
+    def test_global_search_budget_blocks_bursts(self) -> None:
+        # 正常到期时有任务
+        self.assertTrue(self.engine._due_tasks())
+        self.engine._last_search_epoch = time.time()
+        self.assertEqual(self.engine._due_tasks(), [])
+
+        self.engine._last_search_epoch = 0.0
+        self.engine._reset_search_day_if_needed()
+        self.engine._search_count_today = self.engine.daily_search_limit
+        self.assertEqual(self.engine._due_tasks(), [])
+        self.assertIn("安全上限", self.engine.snapshot()["message"])
 
     def test_payload_validation_catches_unauthenticated_http_200(self) -> None:
         unauth = {
