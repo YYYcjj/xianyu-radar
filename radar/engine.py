@@ -86,6 +86,10 @@ class RadarEngine(threading.Thread):
         except ValueError:
             self.search_min_gap = 300
         try:
+            self.poll_jitter = max(0.0, float(os.environ.get("XR_POLL_JITTER_SECONDS", "60")))
+        except ValueError:
+            self.poll_jitter = 60.0
+        try:
             self.daily_search_limit = max(1, int(os.environ.get("XR_DAILY_SEARCH_LIMIT", "30")))
         except ValueError:
             self.daily_search_limit = 30
@@ -128,6 +132,7 @@ class RadarEngine(threading.Thread):
             and data.get("browser") == "running"
         )
         data["automatic_enabled"] = settings.get("monitor_enabled", "0") == "1"
+        data["poll_jitter_seconds"] = self.poll_jitter
         today = datetime.now().date().isoformat()
         count_today = self._search_count_today if self._search_day == today else 0
         data["search_budget"] = {
@@ -747,6 +752,18 @@ class RadarEngine(threading.Thread):
             }
         )
 
+    def _schedule_jitter(self, task_id: int, last_ts: float, interval: int) -> float:
+        """Stable per-task jitter so checks do not land at exact mechanical times.
+
+        The seed includes the last check, so the delay changes each cycle without
+        adding a DB column or resampling on every 0.5-second engine loop.
+        """
+        if self.poll_jitter <= 0:
+            return 0.0
+        cap = min(self.poll_jitter, max(0.0, interval * 0.1))
+        rng = random.Random(f"radar-jitter:{task_id}:{int(last_ts)}:{interval}")
+        return rng.uniform(0.0, cap)
+
     def _due_tasks(self) -> list[dict[str, Any]]:
         now = time.time()
         if now < self._quiet_until:
@@ -780,7 +797,8 @@ class RadarEngine(threading.Thread):
                 continue
             last = _parse_iso(task.get("last_checked_at"))
             last_ts = last.timestamp() if last else 0.0
-            due = (now - last_ts) >= interval
+            jitter = self._schedule_jitter(task_id, last_ts, interval)
+            due = (now - last_ts) >= interval + jitter
             if due or force:
                 selected.append((last_ts, task))
         selected.sort(key=lambda pair: pair[0])

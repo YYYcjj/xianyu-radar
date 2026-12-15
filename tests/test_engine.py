@@ -5,6 +5,7 @@ import json
 import tempfile
 import time
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
@@ -132,6 +133,31 @@ class EnginePollingTests(unittest.TestCase):
         self.engine._search_count_today = self.engine.daily_search_limit
         self.assertEqual(self.engine._due_tasks(), [])
         self.assertIn("安全上限", self.engine.snapshot()["message"])
+
+    def test_poll_jitter_delays_due_within_range(self) -> None:
+        self.db.set_settings({"monitor_enabled": "1"})
+        self.engine.poll_jitter = 60.0
+        now = datetime.now(timezone.utc)
+        self.db.record_task_check(
+            self.task["id"],
+            checked_at=(now - timedelta(seconds=599.9)).isoformat(),
+            status="ok",
+        )
+        self.assertEqual(self.engine._due_tasks(), [])
+
+        last_ts = now.timestamp() - 600
+        first = self.engine._schedule_jitter(self.task["id"], last_ts, 600)
+        second = self.engine._schedule_jitter(self.task["id"], last_ts, 600)
+        self.assertEqual(first, second)
+        self.assertGreaterEqual(first, 0.0)
+        self.assertLessEqual(first, 60.0)
+
+        self.db.record_task_check(
+            self.task["id"],
+            checked_at=(now - timedelta(seconds=662)).isoformat(),
+            status="ok",
+        )
+        self.assertTrue(self.engine._due_tasks())
 
     def test_payload_validation_catches_unauthenticated_http_200(self) -> None:
         unauth = {
