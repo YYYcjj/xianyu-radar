@@ -28,6 +28,13 @@ from .notify import notify_hits
 log = logging.getLogger("radar.engine")
 
 SEARCH_URL = "https://www.goofish.com/search"
+# 直接打开闲鱼登录 iframe 的独立页面：比先开 www.goofish.com 首页轻很多
+# （首页 + 弹窗在 Render 免费实例 512MB 内存里会 OOM）。
+LOGIN_URL = (
+    "https://passport.goofish.com/mini_login.htm?lang=zh_cn&appName=xianyu"
+    "&appEntrance=web&styleType=vertical&bizParams=&notLoadSsoView=false"
+    "&notKeepLogin=false&isMobile=false&qrCodeFirst=false&stie=77&rnd="
+)
 # 必须匹配精确的接口路径；同名前缀还有 .shade / .item.search.activate 等响应。
 SEARCH_API_PATH = "/h5/mtop.taobao.idlemtopsearch.pc.search/1.0/"
 
@@ -428,7 +435,7 @@ class RadarEngine(threading.Thread):
                     pass
                 self._page = page
             page.goto(
-                "https://www.goofish.com/",
+                LOGIN_URL + str(time.time()),
                 wait_until="domcontentloaded",
                 timeout=45000,
             )
