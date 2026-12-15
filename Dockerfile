@@ -19,7 +19,6 @@ RUN pip install --no-cache-dir -r requirements.txt \
 COPY . .
 
 EXPOSE 8787
-VOLUME ["/app/data"]
 
 # Chromium 需要虚拟显示；Render 免费版设 XIANYU_HEADLESS=1 以降内存，
 # 本地默认有头（headless=False）。
