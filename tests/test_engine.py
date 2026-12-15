@@ -120,7 +120,9 @@ class EnginePollingTests(unittest.TestCase):
         self.engine._ctx = None
 
     def test_global_search_budget_blocks_bursts(self) -> None:
-        # 正常到期时有任务
+        # 正常到期时有任务（默认自动检查关闭，需要用户显式打开）
+        self.assertEqual(self.engine._due_tasks(), [])
+        self.db.set_settings({"monitor_enabled": "1"})
         self.assertTrue(self.engine._due_tasks())
         self.engine._last_search_epoch = time.time()
         self.assertEqual(self.engine._due_tasks(), [])

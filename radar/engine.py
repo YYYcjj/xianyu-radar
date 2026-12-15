@@ -123,11 +123,11 @@ class RadarEngine(threading.Thread):
         settings = self.db.get_settings()
         tasks = self.db.list_tasks()
         data["monitoring"] = (
-            settings.get("monitor_enabled", "1") == "1"
+            settings.get("monitor_enabled", "0") == "1"
             and data.get("logged_in")
             and data.get("browser") == "running"
         )
-        data["automatic_enabled"] = settings.get("monitor_enabled", "1") == "1"
+        data["automatic_enabled"] = settings.get("monitor_enabled", "0") == "1"
         today = datetime.now().date().isoformat()
         count_today = self._search_count_today if self._search_day == today else 0
         data["search_budget"] = {
@@ -720,7 +720,7 @@ class RadarEngine(threading.Thread):
         if self._state.get("browser") == "error":
             return
         settings = self.db.get_settings()
-        if settings.get("monitor_enabled", "1") != "1":
+        if settings.get("monitor_enabled", "0") != "1":
             return
         if settings.get("logged_in", "0") != "1":
             return
@@ -766,7 +766,7 @@ class RadarEngine(threading.Thread):
             return []
         settings = self.db.get_settings()
         interval = max(30, int(settings.get("poll_interval", "90") or 90))
-        auto = settings.get("monitor_enabled", "1") == "1"
+        auto = settings.get("monitor_enabled", "0") == "1"
         tasks = self.db.list_tasks()
         selected: list[tuple[float, dict[str, Any]]] = []
         for task in tasks:

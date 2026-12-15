@@ -184,6 +184,7 @@ class DatabaseTests(unittest.TestCase):
 
     def test_settings(self) -> None:
         self.assertEqual(self.db.get_setting("poll_interval"), "600")
+        self.assertEqual(self.db.get_setting("monitor_enabled"), "0")
         self.db.set_settings({"poll_interval": "120", "bark_url": "https://api.day.app/abc"})
         self.assertEqual(self.db.get_setting("poll_interval"), "120")
         self.assertEqual(self.db.get_settings()["bark_url"], "https://api.day.app/abc")

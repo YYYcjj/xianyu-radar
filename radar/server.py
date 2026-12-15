@@ -755,7 +755,7 @@ class RadarServer(ThreadingHTTPServer):
             poll_interval = 600
         return {
             "poll_interval": poll_interval,
-            "monitor_enabled": raw.get("monitor_enabled", "1") == "1",
+            "monitor_enabled": raw.get("monitor_enabled", "0") == "1",
             "notify_macos": raw.get("notify_macos", "1") == "1",
             "bark_url": raw.get("bark_url", ""),
             "feishu_webhook": raw.get("feishu_webhook", ""),

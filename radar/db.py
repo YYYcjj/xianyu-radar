@@ -87,7 +87,7 @@ CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);
 
 DEFAULT_SETTINGS: dict[str, str] = {
     "poll_interval": "600",
-    "monitor_enabled": "1",
+    "monitor_enabled": "0",
     "notify_macos": "1",
     "bark_url": "",
     "feishu_webhook": "",
