@@ -405,11 +405,31 @@ class RadarEngine(threading.Thread):
             return
         self._last_login_screen_at = now
         try:
-            # 在 0.1 CPU 的免费实例上，单独截 iframe 常常超时；整页截图更稳，
-            # 图中二维码同样清晰可扫。给足 20 秒，避免 6 秒超时后反复重试。
-            page.screenshot(
-                path=str(self.login_screen_file), full_page=False, timeout=20000
-            )
+            # 整页截图里二维码只有约 150px，网页再一缩小就难扫。直接只截
+            # 闲鱼登录页的二维码区域（190×190），放到网页里就是大图。
+            clip: dict[str, float] | None = None
+            try:
+                qr = page.locator("#qrcode-img")
+                if qr.count():
+                    box = qr.first.bounding_box()
+                    if box and box.get("width", 0) > 0 and box.get("height", 0) > 0:
+                        pad = 18.0
+                        clip = {
+                            "x": max(0.0, round(box["x"] - pad, 1)),
+                            "y": max(0.0, round(box["y"] - pad, 1)),
+                            "width": round(box["width"] + pad * 2, 1),
+                            "height": round(box["height"] + pad * 2, 1),
+                        }
+            except Exception:  # noqa: BLE001 - fall back to the full page
+                clip = None
+            screenshot_options: dict[str, Any] = {
+                "path": str(self.login_screen_file),
+                "full_page": False,
+                "timeout": 20000,
+            }
+            if clip is not None:
+                screenshot_options["clip"] = clip
+            page.screenshot(**screenshot_options)
             self._set_state(login_screen_at=now_iso())
         except Exception:  # noqa: BLE001 - a screenshot failure must not stop monitoring
             log.debug("login screen screenshot failed", exc_info=True)
