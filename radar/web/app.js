@@ -387,10 +387,10 @@ function renderBanner() {
     intro.textContent =
       'Render 免费版内存只有 512MB。为了稳定运行，云端浏览器只在需要时自动打开，检查完成后自动关闭，无需你操作。';
     steps.classList.add('hidden');
-    openBtn.classList.remove('hidden');
+    // 已登录时绝不再显示会打开登录页的按钮：上次就是它让刚登录的会话又跳到
+    // 闲鱼登录页，用户被迫重新扫码并触发了风控。
+    openBtn.classList.add('hidden');
     verifyBtn.classList.add('hidden');
-    openBtn.textContent = '立即启动云浏览器';
-    openBtn.disabled = Boolean(engine.busy || engine.browser === 'starting');
     hint.textContent = engine.message || '下一次自动检查时会自动重新打开云端浏览器。';
     return;
   }

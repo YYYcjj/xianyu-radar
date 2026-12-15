@@ -273,7 +273,10 @@ class RadarEngine(threading.Thread):
             context.add_init_script(
                 "Object.defineProperty(navigator, 'webdriver', {get: () => undefined});"
             )
-            self._restore_browser_state(context)
+            # 只在“已登录”状态下恢复 cookies。否则登录状态已失效后，旧的 unb
+            # cookie 会让“验证登录”误以为还登录着，继续去请求闲鱼。
+            if self._state.get("logged_in"):
+                self._restore_browser_state(context)
             self._ctx = context
             pages = context.pages
             self._page = pages[0] if pages else context.new_page()
@@ -448,6 +451,9 @@ class RadarEngine(threading.Thread):
             log.debug("login screen screenshot failed", exc_info=True)
 
     def _open_login_window(self) -> None:
+        if self._state.get("logged_in"):
+            self._set_state(message="已经登录闲鱼了，不需要再次打开登录窗口。")
+            return
         if not self._ensure_browser():
             return
         try:
