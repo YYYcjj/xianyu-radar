@@ -1,10 +1,31 @@
-# 部署到一台一直开着的服务器（不依赖你的 Mac）
+# 部署到不依赖 Mac 的服务器
 
-这一版可以放在一台 Linux 小服务器上，家人朋友的手机/电脑从外网打开网址、用成员账号登录即可。监控用的闲鱼登录和发现列表都保存在服务器上，**你自己的 Mac 可以关机**。
+这份文件介绍把网站放到云端的两种方式：**Render 免费版（已部署）** 和自备 Linux 服务器 Docker。家人朋友的手机/电脑从外网打开网址、用成员账号登录即可，**你自己的 Mac 可以关机**。
 
-> 我没有你服务器的登录方式，所以这份文件是「拿到服务器后照着做」的部署包；并没有替你租服务器。需要一台至少 **2 GB 内存**的 Linux 主机（推荐 Ubuntu 22.04/24.04，2 核 2 GB 起步），以及一个可选的域名。
+> 自备服务器需要至少 **2 GB 内存**的 Linux 主机（推荐 Ubuntu 22.04/24.04，2 核 2 GB 起步）和一个可选域名。Render 免费版只有 512MB，所以使用「按需打开、检查完关闭浏览器」的策略，见下文。
 
-## 方式 A：没有域名 —— Docker + Cloudflare 临时隧道
+## Render 免费版（当前已部署）
+
+当前线上：<https://xianyu-radar.onrender.com>。仓库根目录的 `render.yaml` + `Dockerfile` 就是完整部署配置；把本仓库推到 GitHub 的 `main` 后 Render 会自动部署。
+
+1. Render Dashboard → **New → Blueprint** → 选 `YYYcjj/xianyu-radar`，分支 `main`，蓝图路径留空（默认 `render.yaml`）。也可以直接打开 <https://render.com/deploy?repo=https://github.com/YYYcjj/xianyu-radar>。
+2. Blueprint 会让你填写两个 `sync: false` 变量：
+   - `XR_BACKUP_REPO`：私有数据快照仓库，形如 `YYYcjj/xianyu-radar-data`。
+   - `XR_BACKUP_TOKEN`：有 `repo` 权限的 GitHub token（只填在 Render 控制台，**不要写进仓库**）。
+3. 点 **Deploy Blueprint**。首次构建要装 Playwright Chromium，约 2–4 分钟。
+4. 新数据库第一次打开会要求创建管理员账号；创建后登录，进入首页点「打开闲鱼登录窗口」，等下方出现二维码后用闲鱼 App 扫码，再点「我已登录，验证一下」。
+5. 登录验证成功的 cookies 存到 `data/browser-state.json` 并在下一次备份周期前立即写入私有快照；之后每次检查前会用 cookies 自动重开浏览器。
+
+### 512MB 免费实例的关键设置
+
+- **只用 headless**：`XIANYU_HEADLESS=1`。有头 Chromium 在这台免费实例上会因超过 512MB 被 Render 杀掉；代码中还会把 headless 的 UA 伪装成正常 Chrome，否则闲鱼会返回「非法访问」。
+- **按需关闭浏览器**：`XR_RECYCLE_BROWSER=1`。等待扫码最多 150 秒（`XR_LOGIN_WAIT_TTL`），超时会关闭浏览器释放内存；登录成功后或每轮检查完也会关闭，下一次自动检查时再用 cookies 自动打开。因此 UI 会经常显示「云端待命」，不是坏了。
+- **持久化**：免费实例没有持久盘；`XR_BACKUP_REPO` / `XR_BACKUP_TOKEN` 没配置的话，重启/重新部署会丢账号、任务和闲鱼登录态。备份由应用每 `XR_BACKUP_INTERVAL`（默认 300 秒）上传一次，登录成功后立即上传。
+- **保活**：应用会读取 Render 自动注入的 `RENDER_EXTERNAL_URL`，每 9 分钟请求自己的 `/api/health`，避免免费实例 15 分钟空闲休眠。如果平台重启实例，启动时会从 GitHub 快照恢复。
+- `XIANYU_BROWSER_ARGS=--no-sandbox --disable-gpu` 是 Linux 容器的 Chromium 参数；`PORT=10000` 由 `render.yaml` 指定。
+- 免费实例为 0.1 CPU / 512MB，首次生成二维码大概要 30–60 秒，之后每次重新打开浏览器也一样慢，请耐心等页面刷新。想更快更稳，可在 Render 把实例升到 2GB 内存的付费档。
+
+## 方式 A：本地 Docker + Cloudflare 临时隧道（没有域名）
 
 1. 准备一台 Ubuntu 服务器（阿里云轻量、腾讯云轻量、VPS 都行），安装 Docker 与 compose 插件：
 

@@ -398,23 +398,11 @@ class RadarEngine(threading.Thread):
             return
         self._last_login_screen_at = now
         try:
-            login_frame = None
-            for frame in page.frames:
-                if "passport.goofish.com/mini_login" in frame.url:
-                    login_frame = frame
-                    break
-            if login_frame is not None:
-                # 只截登录 iframe，画面更干净，二维码在网页里也更大、更好扫。
-                try:
-                    login_frame.locator("body").screenshot(
-                        path=str(self.login_screen_file), timeout=6000
-                    )
-                except Exception:  # noqa: BLE001
-                    login_frame = None
-            if login_frame is None:
-                page.screenshot(
-                    path=str(self.login_screen_file), full_page=False, timeout=6000
-                )
+            # 在 0.1 CPU 的免费实例上，单独截 iframe 常常超时；整页截图更稳，
+            # 图中二维码同样清晰可扫。给足 20 秒，避免 6 秒超时后反复重试。
+            page.screenshot(
+                path=str(self.login_screen_file), full_page=False, timeout=20000
+            )
             self._set_state(login_screen_at=now_iso())
         except Exception:  # noqa: BLE001 - a screenshot failure must not stop monitoring
             log.debug("login screen screenshot failed", exc_info=True)

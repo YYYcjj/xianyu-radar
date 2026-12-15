@@ -14,9 +14,11 @@
 
 ## 现在怎么用
 
+- **直接用云端网站（Mac 可以关机）**：<https://xianyu-radar.onrender.com>
 - **就在这台 Mac 上用**：`./start.sh` → <http://127.0.0.1:8787>
 - **从外网临时访问**：`./start-public.sh` → 终端会打印一个 `https://…tunnelmole.net` 临时地址（这台 Mac 要保持开机）
-- **完全不用这台 Mac、24 小时在线**：需要一台 Linux 小服务器，按 [DEPLOY.md](DEPLOY.md) 用 Docker 部署
+
+云端站点跑在 Render 免费实例上（512MB 内存 / 0.1 CPU）：每次检查完会自动关闭浏览器释放内存，下次检查或下次扫码时自动重新打开；停止扫码等待 150 秒也会关掉。二维码首次生成约需 30–60 秒。账号、任务和闲鱼登录态会快照到私有 GitHub 仓库，重启后自动恢复。详见 [Render 云端部署](#render-云端当前使用免费版)。
 
 第一次打开网站会要求创建管理员（用户名 + 至少 8 位密码）。创建完就进入看板。管理员在 **设置 → 账号与成员** 里能看到 10 位邀请码；把地址和邀请码发给家人朋友，他们点登录页的 **「有邀请码？注册成员账号」** 就能加入。
 
@@ -88,16 +90,17 @@ cd /path/to/xianyu-radar
 - **这是临时地址**。要长期稳定、最好不依赖 Mac，用下面的服务器部署。
 - 在同一 Wi-Fi 下访问，也可以 `./start.sh --host 0.0.0.0`，然后访问 `http://本机局域网IP:8787`（无 HTTPS，仅限可信网络，不推荐直接做公网）。
 
-### 不依赖 Mac 的 24 小时版本
+### Render 云端（当前使用，免费版）
 
-本项目已经准备好 Docker 部署：`Dockerfile`、`docker-compose.yml` 和 [DEPLOY.md](DEPLOY.md)。在一台 Linux 服务器上（2 核 2 GB 起步）运行：
-
-```bash
-docker compose --profile tunnel up -d --build
-docker compose logs tunnel | grep trycloudflare.com   # 临时 HTTPS 地址；或按 DEPLOY.md 配自己的域名 + Caddy
-```
-
-服务器里用 Xvfb 虚拟显示跑有头 Chromium；数据在 Docker 卷里，Mac 可以关机。**需要你自己有一台服务器**：我无法替你租服务器，Docker 方案也没有在这台 Mac 上真实起过 Linux 容器验证过，第一次上线请按 DEPLOY.md 的排错提示看日志。如果你用有域名的正式部署，Caddy 会自动 HTTPS，更适合长期使用。
+- 网站：<https://xianyu-radar.onrender.com>
+- 由仓库根目录的 [`render.yaml`](render.yaml) + [`Dockerfile`](Dockerfile) 在 Render 上创建，推 `main` 会自动部署。
+- Render 免费实例是 512MB 内存 / 0.1 CPU，而且没有持久盘：
+  - 用无头 Chromium（`XIANYU_HEADLESS=1`）并把 UA 伪装成正常 Chrome。两者缺一不可：有头 Chromium 会 OOM，无头默认 UA 会被闲鱼判定“非法访问”。
+  - `XR_RECYCLE_BROWSER=1`：每次检查完成、登录成功、或等待扫码满 150 秒，就关闭浏览器释放内存；下次检查会用保存的 cookies 自动重开。首张二维码约需 30–60 秒（0.1 CPU 很慢，请耐心等）。
+  - 账号、任务、闲鱼登录态会快照到私有 GitHub 仓库（环境变量 `XR_BACKUP_REPO`、`XR_BACKUP_TOKEN` 配在 Render 控制台），重启或重新部署后启动时自动恢复。
+  - 应用每 9 分钟请求自己的 `/api/health`，防止免费实例 15 分钟空闲休眠。
+- 创建/重新部署步骤见 [DEPLOY.md § Render 免费版](DEPLOY.md#render-免费版当前已部署)。
+- 也仍然可以用自己的 Linux 服务器：`docker compose --profile tunnel up -d --build`，见 [DEPLOY.md](DEPLOY.md)。那条路是 2 GB 内存起步、带持久卷，和免费 Render 的按需释放策略不同。
 
 ## 条件是怎么匹配的
 
@@ -158,7 +161,7 @@ docker compose logs tunnel | grep trycloudflare.com   # 临时 HTTPS 地址；�
 6. **共用 = 全部共享**：所有成员都能看到并修改监控条件、发现、提醒设置（包括 Webhook）。管理员能移除成员、换邀请码，但不能阻止成员看到已经共享的东西。只邀请信任的人，不要把邀请码公开。
 7. **公网安全**：临时公网地址走第三方免费隧道（Tunnelmole），域名会变、可能限速；数据经 HTTPS 到隧道再转回本机，运营方会看到域名和连接信息。要正式对更多人开放，请用服务器 + 自己域名 + HTTPS。不要把它当成商业级安全服务。密码至少 8 位；忘记密码用 `manage.py` 重置。
 8. **登录与隐私**：`data/browser-profile/` 相当于闲鱼网页登录态，`data/radar.db` 里有账号、任务和通知地址，**不要把 `data/` 发给别人**。退出程序不会删除这些数据；想彻底清除，先退出程序，再删除 `data/` 文件夹。
-9. **服务器部署未在 Linux 实机验证过**：当前只在这台 Mac 上验证了页面、登录、二维码、轮询逻辑和示例数据解析；Docker 文件按 Playwright 官方 Linux 依赖编写，真实云服务器第一次启动请预留调试时间。
+9. **Render 免费版限制**：512MB 内存 / 0.1 CPU，冷启动约 30–60 秒；浏览器按需启动，首张登录二维码需要等半分钟左右，扫码等待 150 秒后会自动关闭（重新点按钮即可）。服务进程或 Render 实例重启后，靠私有 GitHub 快照恢复数据与登录态。免费实例仍可能被平台重启，不能当 24×7 高可用服务用；重要监控建议升级 Render 付费实例（2GB 内存）或改用带持久卷的服务器。
 
 ## 常见问题
 

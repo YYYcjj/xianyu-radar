@@ -1048,7 +1048,9 @@ async function openLoginWindow() {
   button.disabled = true;
   try {
     await api('/api/login/open', { method: 'POST', body: {} });
-    $('loginHint').textContent = '正在打开浏览器窗口…请稍等，扫码后回来点「我已登录，验证一下」。';
+    $('loginHint').textContent = state.data && state.data.engine.cloud_recycle
+      ? '正在启动云端浏览器，首张二维码约需 30–60 秒，请稍候…'
+      : '正在打开浏览器窗口…请稍等，扫码后回来点「我已登录，验证一下」。';
     window.setTimeout(refresh, 900);
   } catch (error) {
     showToast(error.message || String(error), 'error');
