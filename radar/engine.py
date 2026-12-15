@@ -317,11 +317,12 @@ class RadarEngine(threading.Thread):
             self._page = pages[0] if pages else context.new_page()
             self._page.set_default_timeout(15000)
             self._browser_opened_at = time.time()
-            self._set_state(
-                browser="running",
-                message="监控浏览器已打开。登录后可以最小化，但不要关闭。",
-            )
-            self.add_activity("已打开监控浏览器（Edge 窗口）", "info")
+            if self.recycle_browser:
+                self._set_state(browser="running", message="云端监控浏览器已打开，正在加载闲鱼官网…")
+                self.add_activity("已打开云端监控浏览器", "info")
+            else:
+                self._set_state(browser="running", message="监控浏览器已打开。登录后可以最小化，但不要关闭。")
+                self.add_activity("已打开监控浏览器", "info")
             return True
         except Exception as error:  # noqa: BLE001
             log.error("could not start browser: %s\n%s", error, traceback.format_exc())
@@ -511,7 +512,11 @@ class RadarEngine(threading.Thread):
                 self._browser_opened_at = time.time()
             self._set_state(
                 login_window_open=True,
-                message="请在弹出的浏览器里用闲鱼 App 扫码登录，完成后回来点「我已登录，验证一下」。",
+                message=(
+                    "云端浏览器已打开闲鱼官网，等下方出现二维码后扫码，并在手机上确认登录。"
+                    if self.recycle_browser
+                    else "请在弹出的浏览器里用闲鱼 App 扫码登录，完成后回来点「我已登录，验证一下」。"
+                ),
             )
             self.add_activity("已打开闲鱼登录窗口，等待扫码", "info")
         except Exception as error:  # noqa: BLE001

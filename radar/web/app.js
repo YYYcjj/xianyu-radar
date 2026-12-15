@@ -364,7 +364,9 @@ function renderBanner() {
   if (starting) {
     eyebrow.textContent = '请稍候';
     title.textContent = '正在打开监控浏览器…';
-    intro.textContent = '浏览器窗口很快就会弹出来。如果没看到，请看一下程序坞里的 Edge。';
+    intro.textContent = engine.cloud_recycle
+      ? '正在启动云端浏览器并加载闲鱼官网，通常需要 30–90 秒，请稍候。不要重复点按钮。'
+      : '浏览器窗口很快就会弹出来。如果没看到，请看一下程序坞里的浏览器。';
     steps.classList.add('hidden');
     openBtn.classList.add('hidden');
     verifyBtn.classList.add('hidden');
@@ -376,14 +378,14 @@ function renderBanner() {
     title.textContent = '先把闲鱼登录起来';
     intro.textContent = engine.cloud_recycle
       ? '点右侧按钮打开闲鱼官网的登录弹窗，等下方二维码出现后用手机闲鱼 App 扫码，并在手机上点确认登录，然后点「我已登录，验证一下」。二维码约两分钟有效，过期重新打开即可。'
-      : '点右侧按钮会打开闲鱼登录窗口：可以扫电脑上 Edge 窗口里的二维码；看不到窗口时，下方也会显示登录画面。监控期间窗口可以最小化，但请不要关闭。';
+      : '点右侧按钮会打开闲鱼登录窗口：可以扫窗口里的二维码；看不到窗口时，下方也会显示登录画面。监控期间窗口可以最小化，但请不要关闭。';
     steps.classList.remove('hidden');
     openBtn.classList.remove('hidden');
     verifyBtn.classList.remove('hidden');
     openBtn.textContent = engine.browser === 'error' ? '重试打开登录窗口' : '打开闲鱼登录窗口';
     verifyBtn.textContent = '我已登录，验证一下';
     let hintText = engine.cloud_recycle
-      ? '登录状态保存在 Render 云端，重启后会自动恢复。'
+      ? '登录状态保存在云端，重启后会自动恢复。'
       : '登录状态只保存在这台电脑上。';
     if (engine.busy) hintText = '正在验证登录状态，请稍候…';
     else if (engine.browser === 'error') hintText = engine.message || '浏览器启动失败，详情见 data/radar.log';
@@ -408,7 +410,7 @@ function renderBanner() {
     eyebrow.textContent = '云端按需监控';
     title.textContent = '登录已保存，云浏览器休眠中';
     intro.textContent =
-      'Render 免费版内存只有 512MB。为了稳定运行，云端浏览器只在需要时自动打开，检查完成后自动关闭，无需你操作。';
+      '云端实例内存有限。为了稳定运行，云端浏览器只在需要时自动打开，检查完成后自动关闭，无需你操作。';
     steps.classList.add('hidden');
     // 已登录时绝不再显示会打开登录页的按钮：上次就是它让刚登录的会话又跳到
     // 闲鱼登录页，用户被迫重新扫码并触发了风控。
