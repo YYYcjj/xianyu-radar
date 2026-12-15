@@ -9,7 +9,7 @@ ENV PYTHONUNBUFFERED=1 \
 WORKDIR /app
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends xvfb ca-certificates tzdata libatomic1 \
+    && apt-get install -y --no-install-recommends xvfb xauth ca-certificates tzdata libatomic1 \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt ./
